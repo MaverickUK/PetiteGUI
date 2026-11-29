@@ -2,6 +2,19 @@
 
 All notable changes, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [SemVer](https://semver.org/).
 
+## [0.12.0] - 2026-11-29
+
+### Added
+
+- **The mouse wheel scrolls** the window under the pointer, three rows a notch (a folder, the Games window or the editor), without bringing it to the front or moving the selection. It needs a mouse driver with CuteMouse's wheel API (INT 33h function 11h): CuteMouse 2 with a wheel mouse, or DOSBox-X's own. Other drivers just don't report a wheel.
+- **Page Up and Page Down** in a folder or the Games window move the selection a windowful (less a row, so one stays in view); **Home and End** (or Ctrl+Home and Ctrl+End) to the first and last. With Shift they select everything on the way, as the arrows do.
+- `/SHOT=25` and `tools/dostest.sh`: the keys and the wheel in a list of 61, and a column changed with the Games window zoomed.
+
+### Fixed
+
+- Changing the Games window's columns while it was zoomed made it slightly narrower (624 pixels, not the screen's 632) and no longer zoomed. It now stays zoomed, and takes the new width when it's unzoomed.
+- With the wheel API on, function 3 gives the wheel in BH: the buttons are now read from BL only.
+
 ## [0.11.3] - 2026-11-29
 
 ### Fixed
@@ -244,6 +257,7 @@ The basics, in two looks.
 - `tools/check-changelog.sh`, run by CI on every push and pull request: the version is SemVer, this changelog has a dated section for it, and a change to what's built bumps the version and adds to the changelog.
 - Badges in the README: build, release, latest version, SemVer, changelog, licence.
 
+[0.12.0]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.0
 [0.11.3]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.3
 [0.11.2]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.2
 [0.11.1]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.1

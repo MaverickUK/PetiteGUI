@@ -28,7 +28,7 @@ A small mouse based desktop for CGA and EGA PCs designed for simple file managem
 ## What it does
 
 - **A menu bar** with drop-down menus: click or press and drag. Check marks, disabled items and keyboard shortcuts.
-- **Windows** that move (drag the title bar), resize (drag the size box in the bottom-right corner), zoom to fill the screen (double-click the title bar), come to the front, close (the box at the left) and scroll (the arrows, or the track).
+- **Windows** that move (drag the title bar), resize (drag the size box in the bottom-right corner), zoom to fill the screen (double-click the title bar), come to the front, close (the box at the left) and scroll (the arrows, the track, or the mouse wheel with a driver that reports one, such as CuteMouse 2).
 - **Drives and folders:** an icon for each drive (floppy, hard disk, CD-ROM); double-click one for a window on it, a folder to go into it, and `..` to come back up.
 - **Running software:** double-click a program to run it, **File › Run…** for a command line, or **File › DOS prompt**; PetiteGUI swaps itself out of memory while anything runs, leaving about 2 KB.
 - **A text editor** for TXT, INI and CFG files, AUTOEXEC.BAT and CONFIG.SYS (double-click one), or any file with **Open as text**, or a new file (Ctrl+N). Select with Shift and the arrows or by dragging; cut, copy and paste (Ctrl+X, Ctrl+C, Ctrl+V); find (Ctrl+F, then F3 for the next). It saves with Ctrl+S (or **Save as…** somewhere new) and asks before throwing changes away.
@@ -80,7 +80,7 @@ After a few idle minutes (the **Saver** menu: 1, 5 or 15; 5 to start with) the c
 3. `tools/run.sh` runs it on an emulated CGA, at roughly an IBM PC/XT's speed; `tools/run.sh ink` on an EGA.
 4. On a real PC: copy `PETITE.EXE` over, load a mouse driver (`MOUSE.COM` or `CTMOUSE`), run `PETITE` (`/CGA` or `/EGA` to choose the look).
 
-Keys: Enter opens (a folder, a text file, a program, a game), Ctrl+R runs a command, Ctrl+D opens a DOS prompt, Backspace goes up a folder, Ctrl+E opens as text, Ctrl+N a new text file, Ctrl+S saves, Ctrl+G games, Ctrl+I info, F2 rename, F5 copy, F6 move, F7 new folder, Del or F8 delete, Ctrl+W close, ↑ ↓ select (with Shift, several), Ctrl+A select all, Esc closes a menu or alert, Ctrl+Q quits. In the editor, the keys edit the text (Shift with the arrows, Home, End, Page Up and Page Down selects), apart from the Ctrl keys above and Ctrl+X cut, Ctrl+C copy, Ctrl+V paste, Ctrl+A select all, Ctrl+F find and F3 find next.
+Keys: Enter opens (a folder, a text file, a program, a game), Ctrl+R runs a command, Ctrl+D opens a DOS prompt, Backspace goes up a folder, Ctrl+E opens as text, Ctrl+N a new text file, Ctrl+S saves, Ctrl+G games, Ctrl+I info, F2 rename, F5 copy, F6 move, F7 new folder, Del or F8 delete, Ctrl+W close, ↑ ↓ select (with Shift, several), Page Up and Page Down a windowful, Home and End the first and last, Ctrl+A select all, Esc closes a menu or alert, Ctrl+Q quits. In the editor, the keys edit the text (Shift with the arrows, Home, End, Page Up and Page Down selects), apart from the Ctrl keys above and Ctrl+X cut, Ctrl+C copy, Ctrl+V paste, Ctrl+A select all, Ctrl+F find and F3 find next.
 
 Command line: `PETITE /SCAN` scans for games at once, `/DRIVES` lists the drives it finds, `/LIST` prints them, `/RUN=name` runs the first whose name contains *name*, `/MEM` shows what a swap leaves for a game, and `/SET=key:value` changes a setting (`/SET=saver:clock`).
 

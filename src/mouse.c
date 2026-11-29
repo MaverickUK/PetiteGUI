@@ -6,6 +6,19 @@ static int present;
 /* How deep the hide calls are: the pointer shows at 0. Counted here, not left to the driver,
  * so that mouse_hide_in (function 10h, undone by function 1) can nest with mouse_hide. */
 static int hidden;
+/* A wheel, through CuteMouse's wheel API: function 3 then gives in BH how far it's turned
+ * since the last call, which mouse_wheel collects. */
+static int wheel_api;
+static int wheel_moved;
+
+/* Function 3: the position, the buttons, and (with the wheel API) the wheel's turn. */
+static void read_state(union REGS *r)
+{
+    r->x.ax = 3;
+    int86(0x33, r, r);
+    if (wheel_api)
+        wheel_moved += (signed char)r->h.bh;
+}
 
 /* The arrow, every other row: in a 200-line mode each pixel is 2.4 times taller than it is
  * wide on a 4:3 screen, so a full-height arrow would look stretched. x is black, o white. */
@@ -65,6 +78,14 @@ int mouse_init(void)
     present = 1;
     hidden = 1; /* a reset hides the pointer: the first mouse_show shows it */
 
+    /* Function 11h turns the wheel API on, if the driver has one (CuteMouse 2 does): it
+     * answers "WM" (574Dh), with bit 0 of CX set if there's a wheel. A reset turns it off. */
+    r.x.ax = 0x11;
+    r.x.cx = 0;
+    int86(0x33, &r, &r);
+    wheel_api = r.x.ax == 0x574D && (r.x.cx & 1);
+    wheel_moved = 0;
+
     r.x.ax = 7;
     r.x.cx = 0;
     r.x.dx = SCREEN_W - 1;
@@ -100,6 +121,7 @@ void mouse_shutdown(void)
     r.x.ax = 0;
     int86(0x33, &r, &r);
     present = 0;
+    wheel_api = 0;
 }
 
 int mouse_present(void)
@@ -142,8 +164,7 @@ void mouse_hide_in(const Rect *a)
     /* The pointer reaches 16 pixels right of and below its tip. If it's over the area now,
      * it's hidden now: some drivers (DOSBox-X's) only look at function 10h's area when the
      * pointer next moves. */
-    r.x.ax = 3;
-    int86(0x33, &r, &r);
+    read_state(&r);
     if ((int)r.x.cx < a->x + a->w && (int)r.x.cx + 16 > a->x && (int)r.x.dx < a->y + a->h && (int)r.x.dx + 16 > a->y) {
         r.x.ax = 2;
         int86(0x33, &r, &r);
@@ -167,9 +188,21 @@ void mouse_read(int *x, int *y, int *buttons)
         *x = *y = *buttons = 0;
         return;
     }
-    r.x.ax = 3;
-    int86(0x33, &r, &r);
+    read_state(&r);
     *x = (int)r.x.cx;
     *y = (int)r.x.dx;
-    *buttons = (int)r.x.bx;
+    *buttons = r.h.bl; /* BH is the wheel's */
+}
+
+int mouse_has_wheel(void)
+{
+    return wheel_api;
+}
+
+int mouse_wheel(void)
+{
+    int n = wheel_moved;
+
+    wheel_moved = 0;
+    return n;
 }

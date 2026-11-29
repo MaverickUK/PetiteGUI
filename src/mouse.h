@@ -18,5 +18,9 @@ void mouse_hide(void);
 void mouse_hide_in(const Rect *area);
 /* buttons: bit 0 left, bit 1 right. */
 void mouse_read(int *x, int *y, int *buttons);
+/* The wheel, if the driver reports one (CuteMouse 2's wheel API): how many notches it's
+ * turned since the last call, toward you (scrolling down) positive. */
+int mouse_has_wheel(void);
+int mouse_wheel(void);
 
 #endif

@@ -78,7 +78,7 @@ The DOS mouse driver (`INT 33h`) reads the mouse and draws the pointer in modes 
 
 Function 1 shows it again, and also ends a function 10h area.
 
-The program polls: `mouse_read` (function 3) for the position and buttons, `kb_hit` for keys. A press acts at once; anything held (dragging, menus, scroll arrows) loops until the button is let go.
+The program polls: `mouse_read` (function 3) for the position and buttons, `kb_hit` for keys. A driver with CuteMouse's wheel API (function 11h answers `574Dh`, "WM") also gives the wheel's turn in BH: `mouse.c` adds it up from every function 3 call, and the loop scrolls the window under the pointer three rows a notch. A press acts at once; anything held (dragging, menus, scroll arrows) loops until the button is let go.
 
 ## Memory
 

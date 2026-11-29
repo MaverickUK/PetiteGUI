@@ -100,6 +100,7 @@ copy C:\\OUT\\PTR*.BIN C:\\OUT\\PTRC > NUL
 PETITE /EGA /SHOT=23 /DUMP=C:\\OUT\\PTRNONE.BIN > NUL
 copy C:\\OUT\\PTR*.BIN C:\\OUT\\PTRE > NUL
 PETITE /EGA /SHOT=19 /DUMP=C:\\OUT\\MULTI.BIN > C:\\OUT\\MULTIO.TXT
+PETITE /EGA /SHOT=25 /DUMP=C:\\OUT\\KEYS.BIN > C:\\OUT\\KEYSO.TXT
 PETITE /CGA /SAVER=cycle /STEPS=60 /DUMP=C:\\OUT\\CCYCLE.BIN
 PETITE /EGA /SAVER=cycle /STEPS=60 /DUMP=C:\\OUT\\ECYCLE.BIN
 PETITE /CGA /SAVER=blank /STEPS=60 /DUMP=C:\\OUT\\CBLANK.BIN
@@ -206,6 +207,17 @@ check(multi[2] == "1 0 1 1", "the three copied to D: together, and not the fourt
 check(multi[3] == "1", "Info made a file read-only (R, then Enter)")
 check(multi[4] == "0 0", "and, read-only, it was still deleted when asked to be: %r" % multi[4])
 check(multi[5] == "3 0", "Select all, then Delete, emptied D: %r" % multi[5])
+keys = [l.split() for l in read("OUT", "KEYS.TXT").replace("\r", "").split("\n")] + [[]] * 4
+if len(keys[0]) == 2 and len(keys[1]) == 5 and len(keys[2]) == 3 and len(keys[3]) == 4:
+    rows, vis = map(int, keys[0])
+    page = vis - 1
+    check(keys[1] == [str(rows - 1), str(rows - 1 - page), "0", str(page), str(rows - 1)],
+          "End, Page Up, Home, Page Down, Ctrl+End in a list of %d (%d showing): %s" % (rows, vis, " ".join(keys[1])))
+    check(keys[2] == ["6", "3", "0"], "the wheel: two notches down 6 rows, one up 3, the selection left be: %s" % " ".join(keys[2]))
+    check(keys[3][:2] == ["1", "632"] and keys[3][2] == "0" and int(keys[3][3]) < 632,
+          "a column changed with the Games window zoomed: it stays zoomed, and unzoomed it's narrower: %s" % " ".join(keys[3]))
+else:
+    check(False, "keys and the wheel in a list (KEYS.TXT): %r" % keys[:4])
 def dump(*p):
     p = os.path.join(w, *p)
     return open(p, "rb").read() if os.path.exists(p) else None

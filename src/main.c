@@ -19,7 +19,9 @@
  *                     menu, 16 the clipboard, Find and Save as, 17 several files selected,
  *                     18 the Info box, 19 sorting by date, several selected, Info and
  *                     deleting, 20 the System menu, 21 and 22 drawing a piece at a time
- *                     against drawing it all, 23 hiding the pointer), write video memory to FILE.BIN and quit: tools/shot.sh
+ *                     against drawing it all, 23 hiding the pointer, 24 the Options menu,
+ *                     25 keys and the wheel in a list, a column changed zoomed), write video
+ *                     memory to FILE.BIN and quit: tools/shot.sh
  *                     makes a PNG
  *   PETITE /DRIVES    list the drives found, and quit
  *   PETITE /BENCH /DUMP=FILE.TXT
@@ -1080,6 +1082,8 @@ static int window_at(int x, int y)
     return -1;
 }
 
+#define WHEEL_ROWS 3
+
 static void press_window(int i, int x, int y)
 {
     WinParts p;
@@ -2139,12 +2143,19 @@ static void fit_games_window(void)
         need = 432;
     if (need > 624)
         need = 624;
-    w->r.w = need;
-    w->zoomed = 0;
-    if (w->r.x + need > 632)
-        w->r.x = SNAP8(632 - need);
-    if (w->r.x < 0)
-        w->r.x = 0;
+    if (w->zoomed) { /* it stays filling the screen; unzoomed, it'll be the new width */
+        w->normal.w = need;
+        if (w->normal.x + need > 632)
+            w->normal.x = SNAP8(632 - need);
+        if (w->normal.x < 0)
+            w->normal.x = 0;
+    } else {
+        w->r.w = need;
+        if (w->r.x + need > 632)
+            w->r.x = SNAP8(632 - need);
+        if (w->r.x < 0)
+            w->r.x = 0;
+    }
     if (w->open) {
         redraw(&before);
         redraw_window(GAMES_WIN);
@@ -2967,6 +2978,20 @@ static void on_right_press(int x, int y)
 static unsigned long last_click;
 static int last_icon = -1;
 
+/* The wheel turned n notches over (x, y): the window under the pointer scrolls three rows a
+ * notch, as in Windows, without being brought to the front or its selection moving. */
+static void wheel_scroll(int x, int y, int n)
+{
+    int i;
+
+    if (A.alert_on || A.open_menu >= 0)
+        return;
+    i = window_at(x, y);
+    if (i < 0 || (A.win[i].kind == WIN_EDIT && !E.open))
+        return;
+    scroll_by(i, n * WHEEL_ROWS);
+}
+
 static void on_press(int x, int y)
 {
     int i, ux, uy;
@@ -3030,6 +3055,38 @@ static int command_key(int ch, int ext)
     return ch < 32 && strchr(keys, ch) != NULL;
 }
 
+/* The arrows, Page Up and Down, and Home and End (or Ctrl+Home and Ctrl+End) move the
+ * selection in a list: a row, a windowful, or to the first or last. With Shift, they select
+ * everything on the way. */
+static void move_selection(int i, int key)
+{
+    Win *w = &A.win[i];
+    WinParts p;
+    int k = w->sel, page;
+
+    if (w->nrows == 0)
+        return;
+    window_parts(i, &p);
+    page = p.visible > 1 ? p.visible - 1 : 1; /* the last row stays in view */
+    switch (key) {
+    case 72: k--; break;        /* up */
+    case 80: k++; break;        /* down */
+    case 73: k -= page; break;  /* Page Up */
+    case 81: k += page; break;  /* Page Down */
+    case 71: case 119: k = 0; break;           /* Home, Ctrl+Home */
+    case 79: case 117: k = w->nrows - 1; break; /* End, Ctrl+End */
+    default: return;
+    }
+    if (w->sel < 0 && (key == 72 || key == 80 || key == 73 || key == 81))
+        k = 0; /* nothing selected yet: start at the top */
+    if (k < 0)
+        k = 0;
+    if (k >= w->nrows)
+        k = w->nrows - 1;
+    if (k != w->sel)
+        select_rows(i, k, (kb_shift() & KB_SHIFT) ? PICK_RANGE : PICK_ONE);
+}
+
 static void on_key(int ch, int ext)
 {
     int f = front_window();
@@ -3082,8 +3139,8 @@ static void on_key(int ch, int ext)
             run(CMD_MOVE);
         else if (ch == 65) /* F7 */
             run(CMD_NEW_FOLDER);
-        else if (f >= 0 && (ch == 72 || ch == 80)) /* up, down; with Shift, selecting */
-            select_rows(f, A.win[f].sel + (ch == 72 ? -1 : 1), (kb_shift() & KB_SHIFT) ? PICK_RANGE : PICK_ONE);
+        else if (f >= 0)
+            move_selection(f, ch);
         break;
     }
 }
@@ -3374,6 +3431,39 @@ static int shot(int scene, const char *path)
         draw_desktop(&FULL);
         open_menu(OPTIONS_MENU);
         set_hot(OPTIONS_FIRST_SCHEME + 2);
+    } else if (scene == 25) { /* keys and the wheel in a list, a column changed zoomed (tools/dostest.sh) */
+        FILE *out = fopen("C:\\OUT\\KEYS.TXT", "w");
+        Win *w = &A.win[1];
+        WinParts p;
+
+        if (out == NULL)
+            return 0;
+        enter_dir(1, "MANY");
+        window_parts(1, &p);
+        fprintf(out, "%d %d\n", w->nrows, p.visible);
+        on_key(0, 79); /* End */
+        fprintf(out, "%d ", w->sel);
+        on_key(0, 73); /* Page Up */
+        fprintf(out, "%d ", w->sel);
+        on_key(0, 71); /* Home */
+        fprintf(out, "%d ", w->sel);
+        on_key(0, 81); /* Page Down */
+        fprintf(out, "%d ", w->sel);
+        on_key(0, 117); /* Ctrl+End */
+        fprintf(out, "%d\n", w->sel);
+        on_key(0, 71);
+        wheel_scroll(p.list.x + 8, p.list.y + 8, 2); /* two notches down */
+        fprintf(out, "%d ", w->top);
+        wheel_scroll(p.list.x + 8, p.list.y + 8, -1);
+        fprintf(out, "%d %d\n", w->top, w->sel);
+        open_games();
+        zoom_window(GAMES_WIN);
+        S.game_cols ^= 1u; /* a column off, as toggle_column (but not saved) */
+        fit_games_window();
+        fprintf(out, "%d %d ", A.win[GAMES_WIN].zoomed, A.win[GAMES_WIN].r.w);
+        zoom_window(GAMES_WIN);
+        fprintf(out, "%d %d\n", A.win[GAMES_WIN].zoomed, A.win[GAMES_WIN].r.w);
+        fclose(out);
     } else if (scene == 9) { /* System > About */
         run(CMD_ABOUT);
     } else if (scene == 3) {
@@ -3534,7 +3624,7 @@ static int run_by_name(const char *name)
 int main(int argc, char **argv)
 {
     int i, scene = -1, force = 0, old_mode = video_mode(), x, y, b, prev = 0, ch;
-    int scan = 0, list = 0, mem = 0, saver = SAVER_UNKNOWN, mx = -1, my = -1, bench = 0;
+    int scan = 0, list = 0, mem = 0, saver = SAVER_UNKNOWN, mx = -1, my = -1, bench = 0, wheel;
     long saver_steps = 300;
     unsigned long last_input = 0;
     const char *run_name = NULL, *set_arg = NULL;
@@ -3695,6 +3785,11 @@ int main(int argc, char **argv)
             set_hot(menu_item_at(A.open_menu, x, y));
         }
         prev = b;
+        wheel = mouse_wheel();
+        if (wheel != 0) {
+            last_input = ticks();
+            wheel_scroll(x, y, wheel);
+        }
         if (kb_hit()) {
             int ext;
 
