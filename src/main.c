@@ -3465,6 +3465,8 @@ static void benchmark(const char *path)
 
 static int print_memory(void)
 {
+    int i;
+
     printf("PetiteGUI %s\n", PETITE_VERSION);
     printf("Program in memory:   %ld bytes\n", swap_bytes() + swap_resident_bytes());
     printf("Left while swapped:  %ld bytes\n", swap_resident_bytes());
@@ -3472,6 +3474,9 @@ static int print_memory(void)
            S.use_ems && swap_ems_present() && swap_ems_free_kb() * 1024L >= swap_bytes() ? "EMS" : "SWAP.$$$");
     printf("Free for a program:  %ld KB\n", swap_free_kb());
     printf("EMS free:            %ld KB\n", swap_ems_free_kb());
+    for (i = 0; i < 256; i++)
+        if (swap_stale_vector(i))
+            printf("Left behind:         INT %02Xh points into PetiteGUI (ignored)\n", i);
     return 0;
 }
 
@@ -3537,6 +3542,7 @@ int main(int argc, char **argv)
     unsigned long next_clock = 0;
     char clock[6];
 
+    swap_init(); /* before anything of ours is in a vector */
     for (i = 1; i < argc; i++) {
         if (stricmp(argv[i], "/CGA") == 0)
             force = 1;

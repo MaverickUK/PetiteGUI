@@ -23,6 +23,11 @@ typedef struct SwapReport {
     int vector;      /* for SWAP_ERR_VECTOR, the interrupt */
 } SwapReport;
 
+/* First thing in main: notes the vectors other programs left pointing at our memory, which
+ * swap_run then ignores. */
+void swap_init(void);
+int swap_stale_vector(int i); /* 1 if vector i was one of those */
+
 /* Run prog (a full path) with args, in dir (its drive and directory become current). */
 unsigned swap_run(const char *prog, const char *args, const char *dir, const SwapOptions *o, SwapReport *r);
 

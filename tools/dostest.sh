@@ -42,8 +42,9 @@ mkdir -p "$work/SET"
 cp build/PETITE.EXE "$work/SET/"
 printf '; my settings\nscanpath:C:\\GAMES\nSaver: clock\n; the end\n' > "$work/SET/PETITE.CFG"
 cp -R tests/dos/GAMES "$work/GAMES"
-(cd "$work" && WATCOM=$WATCOM INCLUDE=$WATCOM/h PATH=$OWBIN:$PATH \
-    "$OWBIN/wcl" -q -bt=dos -ms -0 -fe=GAMES/MEMTEST/FREEMEM.EXE "$OLDPWD/tests/dos/freemem.c" >/dev/null)
+(cd "$work" && export WATCOM INCLUDE=$WATCOM/h PATH=$OWBIN:$PATH &&
+    "$OWBIN/wcl" -q -bt=dos -ms -0 -fe=GAMES/MEMTEST/FREEMEM.EXE "$OLDPWD/tests/dos/freemem.c" >/dev/null &&
+    "$OWBIN/wcl" -q -bt=dos -ms -0 -fe=PETITE/STALEVEC.EXE "$OLDPWD/tests/dos/stalevec.c" >/dev/null)
 rm -f "$work"/*.o "$work"/*.obj
 printf 'scanpath:C:\\GAMES\n' > "$work/PETITE/PETITE.CFG"
 
@@ -67,6 +68,10 @@ C:\\GAMES\\MEMTEST\\FREEMEM.EXE C:\\OUT\\BASE.TXT direct
 PETITE /MEM > C:\\OUT\\MEM.TXT
 PETITE /LIST > C:\\OUT\\LIST.TXT
 PETITE /RUN=memory > C:\\OUT\\RUN1.TXT
+STALEVEC
+PETITE /MEM > C:\\OUT\\STALEMEM.TXT
+STALEVEC
+PETITE /RUN=memory > C:\\OUT\\RUN5.TXT
 PETITE /RUN=batch > C:\\OUT\\RUN2.TXT
 echo scanpath:C:\\GAMES> PETITE.CFG
 echo useems:false>> PETITE.CFG
@@ -159,17 +164,21 @@ check("plays:3" in index and "minutes:175" in index and "last:2026/11/24" in ind
       "PETITE.IDX has the play stats from a !GM_LOG.TXT")
 check("developer:Nobody Soft" in index and "type:Shareware" in index and "video:EGA" in index and "sound:AdLib" in index,
       "PETITE.IDX has GameMinder's other details")
-check(len(run) == 3, "the game ran three times from PetiteGUI (EMS, the swap file, the Games window)")
+check(len(run) == 4, "the game ran four times from PetiteGUI (EMS, EMS past a stale vector, the swap file, the Games window)")
 if base and len(run) >= 2:
     b = int(base[0])
-    for (free, args), how in zip(run, ("EMS", "swap file", "EMS, from the Games window")):
+    for (free, args), how in zip(run, ("EMS", "EMS, past a stale vector", "swap file", "EMS, from the Games window")):
         lost = b - int(free)
         check(lost <= 4, "swapped to %s: the game got %s KB, %d KB less than run directly" % (how, free, lost))
         check(args.strip() == "hello world", "its arguments arrived: %r" % args.strip())
+check("INT 66h points into PetiteGUI (ignored)" in read("OUT", "STALEMEM.TXT"),
+      "/MEM lists a vector a program left pointing into PetiteGUI's memory")
+check("Starting" in read("OUT", "RUN5.TXT") and "Couldn't" not in read("OUT", "RUN5.TXT"),
+      "and a game ran anyway: %r" % read("OUT", "RUN5.TXT").strip())
 check("before" in read("OUT", "BEFORE.TXT") and "after" in read("OUT", "AFTER.TXT"),
       "before: and after: ran around the batch game")
 check("batch" in batch, "the batch game ran, with its argument")
-check(log.count(">") == 3 and log.count("<") == 3, "!GM_LOG.TXT has three plays in GameMinder's format")
+check(log.count(">") == 4 and log.count("<") == 4, "!GM_LOG.TXT has four plays in GameMinder's format")
 check(bool(re.match(r">\d{4}/\d\d/\d\d \d\d:\d\d\n<\d+\n", log)), "the log lines look like GameMinder's")
 check("wasn't found" in read("OUT", "RUN4.TXT") or "No game" in read("OUT", "RUN4.TXT"),
       "a game whose program is missing is reported, not run")

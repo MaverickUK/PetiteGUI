@@ -2,6 +2,18 @@
 
 All notable changes, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [SemVer](https://semver.org/).
 
+## [0.11.3] - 2026-11-29
+
+### Fixed
+
+- **Games wouldn't run on some real PCs**: "Couldn't run it: An interrupt points into PetiteGUI", every time. A program run before PetiteGUI had left an interrupt vector pointing at memory it had given back, and DOS then loaded PetiteGUI there. PetiteGUI now notes the vectors that already point at its memory when it starts, and the check before a swap passes over them: PetiteGUI didn't set them and nothing calls them, so swapping out makes them no worse.
+- When the check does stop a launch, the alert names the interrupt ("Interrupt 1Ch points into PetiteGUI.").
+
+### Added
+
+- `/MEM` lists any vectors left pointing into PetiteGUI ("Left behind: INT 66h ...").
+- `tools/dostest.sh`: `tests/dos/stalevec.c`, a program that leaves INT 66h pointing into its own memory, run before PetiteGUI runs a game.
+
 ## [0.11.2] - 2026-11-27
 
 ### Added
@@ -232,6 +244,7 @@ The basics, in two looks.
 - `tools/check-changelog.sh`, run by CI on every push and pull request: the version is SemVer, this changelog has a dated section for it, and a change to what's built bumps the version and adds to the changelog.
 - Badges in the README: build, release, latest version, SemVer, changelog, licence.
 
+[0.11.3]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.3
 [0.11.2]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.2
 [0.11.1]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.1
 [0.11.0]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.0

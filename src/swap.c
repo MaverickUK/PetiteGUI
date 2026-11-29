@@ -93,19 +93,54 @@ long swap_ems_free_kb(void)
     return r.h.ah == 0 ? (long)r.x.bx * 16L : 0;
 }
 
+/* Where interrupt i's vector points, as a 20-bit address. */
+static unsigned long vector_address(int i)
+{
+    unsigned __far *ivt = (unsigned __far *)MK_FP(0, 0);
+
+    return (unsigned long)ivt[i * 2 + 1] * 16UL + ivt[i * 2];
+}
+
+/* Vectors already pointing at our memory when we started: left behind by a program that
+ * ran before us and didn't put them back, so they point at memory DOS then gave to us.
+ * Nothing calls them (it would have crashed already), and swapping makes them no worse. */
+static unsigned char stale[256 / 8];
+
+void swap_init(void)
+{
+    unsigned long lo = (unsigned long)swap_first_seg() * 16UL;
+    unsigned long hi = (unsigned long)*(unsigned __far *)MK_FP(0x40, 0x13) * 1024UL; /* the BIOS's KB of memory */
+    unsigned long a;
+    int i;
+
+    for (i = 0; i < 256; i++) {
+        if (i == 0x30 || i == 0x31)
+            continue; /* not vectors (see vector_into_us) */
+        a = vector_address(i);
+        if (a >= lo && a < hi)
+            stale[i / 8] |= (unsigned char)(1 << (i % 8));
+    }
+}
+
+int swap_stale_vector(int i)
+{
+    return (stale[i / 8] >> (i % 8)) & 1;
+}
+
 /* An interrupt handler inside the memory we swap out would crash the machine. */
 static int vector_into_us(void)
 {
     unsigned long lo = (unsigned long)swap_first_seg() * 16UL;
     unsigned long hi = ((unsigned long)_psp + block_paras()) * 16UL;
-    unsigned __far *ivt = (unsigned __far *)MK_FP(0, 0);
     unsigned long a;
     int i;
 
     for (i = 0; i < 256; i++) {
         if (i == 0x30 || i == 0x31)
             continue; /* not vectors: DOS keeps a far JMP there for CP/M-style calls */
-        a = (unsigned long)ivt[i * 2 + 1] * 16UL + ivt[i * 2];
+        if (swap_stale_vector(i))
+            continue;
+        a = vector_address(i);
         if (a >= lo && a < hi)
             return i;
     }

@@ -8,6 +8,8 @@
 
 #define SCRIPT_FILE "PETITE.BAT"
 
+static int last_vector; /* for SWAP_ERR_VECTOR: which one */
+
 int launch_read_info(const char *dir, GameInfo *g)
 {
     char path[GM_PATH_MAX + 16], line[200], key[16], value[128];
@@ -113,8 +115,7 @@ unsigned launch_run(const char *dir, const GameInfo *g, int setup)
     o.use_ems = S.use_ems;
     o.temp_dir = S.temp_dir;
     status = swap_run(prog, args, dir, &o, &r);
-    if (status == SWAP_ERR_VECTOR)
-        printf("Interrupt %02Xh points into PetiteGUI.\n", r.vector);
+    last_vector = r.vector;
 
     if (use_script)
         remove(script);
@@ -131,21 +132,28 @@ unsigned launch_command(const char *dir, const char *prog, const char *args, int
     char tail[GM_PATH_MAX + 4];
     SwapOptions o;
     SwapReport r;
+    unsigned status;
 
     if (banner != NULL && banner[0])
         printf("%s\n", banner);
     o.use_ems = S.use_ems;
     o.temp_dir = S.temp_dir;
-    if (!shell)
-        return swap_run(prog, args, dir, &o, &r);
-    tail[0] = '\0';
-    if (args[0])
-        sprintf(tail, "/C %.*s", GM_PATH_MAX - 4, args);
-    return swap_run(launch_comspec(), tail, dir, &o, &r);
+    if (shell) {
+        tail[0] = '\0';
+        if (args[0])
+            sprintf(tail, "/C %.*s", GM_PATH_MAX - 4, args);
+        status = swap_run(launch_comspec(), tail, dir, &o, &r);
+    } else {
+        status = swap_run(prog, args, dir, &o, &r);
+    }
+    last_vector = r.vector;
+    return status;
 }
 
 const char *launch_error_text(unsigned status)
 {
+    static char text[40];
+
     switch (status) {
     case 2: return "The program wasn't found.";
     case 3: return "Its directory wasn't found.";
@@ -155,7 +163,9 @@ const char *launch_error_text(unsigned status)
     case 11: return "It isn't a program DOS can run.";
     case SWAP_ERR_OUT: return "Swapping out failed.";
     case SWAP_ERR_NO_SPACE: return "No EMS or disk space to swap to.";
-    case SWAP_ERR_VECTOR: return "An interrupt points into PetiteGUI.";
+    case SWAP_ERR_VECTOR:
+        sprintf(text, "Interrupt %02Xh points into PetiteGUI.", last_vector & 0xFF);
+        return text;
     case SWAP_ERR_DIR: return "Its directory couldn't be opened.";
     case LAUNCH_NO_INFO: return "Its !GM_INFO.TXT couldn't be read.";
     case LAUNCH_NO_EXEC: return "Its !GM_INFO.TXT has no program.";

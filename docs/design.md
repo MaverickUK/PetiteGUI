@@ -90,7 +90,7 @@ Anything else PetiteGUI needs comes from DOS directly (`_dos_allocmem`): the pix
 
 `src/swapcore.asm` is TurboPower's ExecWithSwap (1988, free with credit), by way of GameMinder's NASM port. The Makefile links it first, so it's the first code after the PSP, and everything after its `FirstToSave` label (the rest of the code, the data, the stack) can be moved out:
 
-1. `swap.c` checks no interrupt vector points into that memory (it would crash the machine), then allocates EMS for it, or creates `SWAP.$$$` (hidden) in `%TEMP%`.
+1. `swap.c` checks no interrupt vector points into that memory (it would crash the machine), passing over any that already pointed there when PetiteGUI started (left by an earlier program that didn't tidy up), then allocates EMS for it, or creates `SWAP.$$$` (hidden) in `%TEMP%`.
 2. `swap_core` copies the program path and command line into its own code segment, switches to a stack there, copies everything from `FirstToSave` to the end of the block out, and shrinks the block to end at `FirstToSave` (DOS function 4Ah). About 1.8 KB, with the PSP, stays.
 3. It runs the program (4B00h), grows the block back, copies everything back, and returns.
 
