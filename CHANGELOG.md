@@ -2,6 +2,13 @@
 
 All notable changes, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [SemVer](https://semver.org/).
 
+## [0.12.1] - 2026-11-29
+
+### Fixed
+
+- **Going up a folder with ".." left the old folder on the screen**: the title, the item count and most of the list stayed the subfolder's. Selecting the folder it came out of redrew only the rows whose selection changed, as if the rest were already showing. It now scrolls to that folder and draws the window whole.
+- `/SHOT=26` and `tools/dostest.sh`: up out of `C:\MULTI\SUB`, a piece at a time against drawn whole, in both looks.
+
 ## [0.12.0] - 2026-11-29
 
 ### Added
@@ -257,6 +264,7 @@ The basics, in two looks.
 - `tools/check-changelog.sh`, run by CI on every push and pull request: the version is SemVer, this changelog has a dated section for it, and a change to what's built bumps the version and adds to the changelog.
 - Badges in the README: build, release, latest version, SemVer, changelog, licence.
 
+[0.12.1]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.1
 [0.12.0]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.0
 [0.11.3]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.3
 [0.11.2]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.2

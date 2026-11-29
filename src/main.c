@@ -20,7 +20,8 @@
  *                     18 the Info box, 19 sorting by date, several selected, Info and
  *                     deleting, 20 the System menu, 21 and 22 drawing a piece at a time
  *                     against drawing it all, 23 hiding the pointer, 24 the Options menu,
- *                     25 keys and the wheel in a list, a column changed zoomed), write video
+ *                     25 keys and the wheel in a list, a column changed zoomed, 26 up out
+ *                     of a folder, a piece at a time against drawn whole), write video
  *                     memory to FILE.BIN and quit: tools/shot.sh
  *                     makes a PNG
  *   PETITE /DRIVES    list the drives found, and quit
@@ -1239,6 +1240,7 @@ static void open_icon(int i)
 static void enter_dir(int i, const char *name)
 {
     Win *w = &A.win[i];
+    WinParts p;
     char child[13];
     int k;
 
@@ -1256,14 +1258,17 @@ static void enter_dir(int i, const char *name)
     }
     files_load(w, A.sort_by);
     w->sel = w->nrows > 0 ? 0 : -1;
+    w->anchor = w->sel;
     w->top = 0;
     for (k = 0; child[0] && k < w->nrows; k++)
         if (strcmp(w->rows[k].name, child) == 0)
-            w->sel = k;
-    if (w->sel > 0)
-        select_row(i, w->sel); /* scrolls to it, and redraws */
-    else
-        redraw_window(i);
+            w->anchor = w->sel = k;
+    /* Scrolled so it shows, then drawn whole: what's on the screen is the other folder's,
+     * so select_row (which redraws only what changes) won't do. */
+    window_parts(i, &p);
+    if (w->sel >= p.visible)
+        w->top = w->sel - p.visible + 1;
+    redraw_window(i);
 }
 
 static void open_in_editor(const char *path);
@@ -3354,9 +3359,10 @@ static int shot(int scene, const char *path)
         delete_selected(d);
         fprintf(out, "%d\n", A.win[d].nrows);
         fclose(out);
-    } else if (scene == 21 || scene == 22) {
+    } else if (scene == 21 || scene == 22 || scene == 26) {
         /* Drawing only what changes ends up the same as drawing it all (tools/dostest.sh):
-         * 21 windows and a folder list, 22 the editor, each left in front to be seen. */
+         * 21 windows and a folder list, 22 the editor, 26 up out of a folder with "..",
+         * each left in front to be seen. */
         FILE *f;
         int k;
 
@@ -3380,6 +3386,10 @@ static int shot(int scene, const char *path)
             select_rows(1, A.win[1].top, PICK_ONE); /* back up past the top */
             select_rows(1, A.win[1].sel - 1, PICK_ONE);
             scroll_by(1, 2);
+        } else if (scene == 26) {
+            enter_dir(1, "MULTI");
+            enter_dir(1, "SUB");
+            enter_dir(1, ".."); /* SUB, the second row, selected */
         } else {
             open_in_editor("C:\\LONG.TXT");
             editor_key(0, 81, 0); /* Page Down */

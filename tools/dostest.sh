@@ -93,6 +93,10 @@ PETITE /CGA /SHOT=22 /DUMP=C:\\OUT\\WHOLEC22.BIN > NUL
 copy C:\\OUT\\INCR.BIN C:\\OUT\\INCRC22.BIN > NUL
 PETITE /EGA /SHOT=22 /DUMP=C:\\OUT\\WHOLEE22.BIN > NUL
 copy C:\\OUT\\INCR.BIN C:\\OUT\\INCRE22.BIN > NUL
+PETITE /CGA /SHOT=26 /DUMP=C:\\OUT\\WHOLEC26.BIN > NUL
+copy C:\\OUT\\INCR.BIN C:\\OUT\\INCRC26.BIN > NUL
+PETITE /EGA /SHOT=26 /DUMP=C:\\OUT\\WHOLEE26.BIN > NUL
+copy C:\\OUT\\INCR.BIN C:\\OUT\\INCRE26.BIN > NUL
 md C:\\OUT\\PTRC
 md C:\\OUT\\PTRE
 PETITE /CGA /SHOT=23 /DUMP=C:\\OUT\\PTRNONE.BIN > NUL
@@ -230,7 +234,8 @@ for look in ("C", "E"):
         check(away is not None and away == none, "Ink: drawing anywhere hides the pointer (the EGA's registers are in use)")
     check(over is not None and over == none, "%s: drawing over the pointer hides it" % ("Paper", "Ink")[look == "E"])
 for scene, what in (("21", "windows opened, raised and closed, a folder scrolled and selected in"),
-                    ("22", "the editor scrolled, typed in and selected in")):
+                    ("22", "the editor scrolled, typed in and selected in"),
+                    ("26", "a folder left with \"..\"")):
     for look, name in (("C", "Paper"), ("E", "Ink")):
         a = os.path.join(w, "OUT", "INCR%s%s.BIN" % (look, scene))
         b = os.path.join(w, "OUT", "WHOLE%s%s.BIN" % (look, scene))
