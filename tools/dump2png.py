@@ -6,6 +6,7 @@
 16,384 bytes is CGA mode 06h (even rows at 0, odd rows at 0x2000, 1 bit a pixel);
 32,768 is Tandy mode 0Ah (four banks, two interleaved plane bytes per 8 pixels);
 32,769 with a mode byte 09h is packed 320x200 Tandy;
+64,001 with tag 12h is linear packed Video II;
 64,000 is EGA mode 0Eh (four planes of 16,000 bytes, plane 0 first). The PNG is scaled to 640x480 for a 4:3 preview unless --native is used.
 Standard library only.
 """
@@ -44,6 +45,10 @@ def decode(data):
                 row.append(((data[off] >> bit) & 1) | (((data[off+1] >> bit) & 1) << 1))
             rows.append(row)
         return rows, [CGA16[i] for i in (0, 1, 3, 15)]
+    if len(data) == 64001 and data[-1] == 0x12:
+        for y in range(H):
+            rows.append([v for p in data[y*320:y*320+320] for v in (p >> 4, p & 15)])
+        return rows, CGA16
     if len(data) == 64000:
         for y in range(H):
             row = []

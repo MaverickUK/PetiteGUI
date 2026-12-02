@@ -24,10 +24,13 @@ A small mouse based desktop for CGA, EGA and Tandy PCs designed for simple file 
 | **Ink** | EGA 0Eh, 640×200 | 16 | EGA or VGA |
 | **Ink (Tandy)** | Tandy 09h, 320×200 | 16 | Tandy 1000 with the standard 640 KB / 624 KB BIOS layout |
 | **Wide Ink (Tandy)** | Tandy 0Ah, 640×200 | Four | Same |
+| **Wide Ink (Video II)** | 640×200 | 16 | Tandy 1000 SL/2 with recognized BIOS and reserved video RAM |
 
 Run `PETITE` from DOS text mode. On a compatible Tandy it starts in 320×200 with 16 colors and a compact desktop. Press **F9** or choose the resolution under **Options** (**Opt** at 320×200) to switch to 640×200 and back without closing windows or losing edits. Use `/TANDY` to require 16-color mode, `/TANDY640` to start wide, or `/CGA` for monochrome Paper.
 
-Load a DOS mouse driver such as CuteMouse first. PetiteGUI checks that the shared video memory is safe before changing modes. Start from a fresh DOS boot: a resident program occupying the top of memory (including Windows XT's `RESERVE.COM`) or linked DOS UMBs can prevent native mode. Tested in DOSBox-X's 8088-class Tandy configuration, not yet on a physical EX.
+On a recognized SL/2, PetiteGUI can instead start at **640×200 in 16 colors** with Video II. F9 switches between that mode and 320×200. `/TGA2` requires Video II; it is rejected on the EX/HX without setting a video mode. The EX/HX menus and shortcut never offer Video II. Other Tandy models are not assumed to have the same BIOS or memory map.
+
+Load a DOS mouse driver such as CuteMouse first. PetiteGUI checks that the shared video memory is safe before changing modes. Start from a fresh DOS boot: a resident program occupying the top of memory (including Windows XT's `RESERVE.COM`) or linked DOS UMBs can prevent native mode. Tested in DOSBox-X's 8088-class Tandy configuration and on 86Box's SL/2, not yet on physical hardware.
 
 ## What it does
 

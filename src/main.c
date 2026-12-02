@@ -5,6 +5,7 @@
  *   PETITE /EGA       Ink (needs an EGA or VGA)
  *   PETITE /TANDY     Native 320x200 in 16 colours on Tandy
  *   PETITE /TANDY640  Native 640x200 in four colours on Tandy; F9 switches live
+ *   PETITE /TGA2      Native 640x200 in 16 colours on verified Video II
  *   PETITE /SCAN      scan for games now, rather than when the list is first opened
  *   PETITE /LIST      print the games list (scanning if there's no index) and quit
  *   PETITE /RUN=name  run the first game whose name contains name, then quit
@@ -276,7 +277,7 @@ static char first_drive(void)
     return A.icon[0].drive ? A.icon[0].drive : 'C';
 }
 
-static int has_tandy;
+static int has_tandy, has_video2;
 
 static void app_init(void)
 {
@@ -414,7 +415,7 @@ static void update_menus(void)
     view_items[2].flags = (uint8_t)(A.sort_by == SORT_DATE ? MI_CHECK : 0);
     options_items[0].flags = (uint8_t)(A.theme == &theme_paper ? MI_CHECK : 0);
     options_items[1].label = has_tandy ? "Ink (Tandy)" : "Ink (EGA)";
-    options_items[TANDY_OPTION].label = SCREEN_W == 320 ? "640x200 (4 colors)" : "320x200 (16 colors)";
+    options_items[TANDY_OPTION].label = SCREEN_W == 320 ? (has_video2 ? "640x200 (16 colors)" : "640x200 (4 colors)") : "320x200 (16 colors)";
     options_items[1].flags = (uint8_t)(!(A.has_ega || has_tandy) ? MI_OFF : (A.theme == &theme_ink ? MI_CHECK : 0));
     for (k = 0; k < INK_SCHEMES; k++) /* Ink's colours: no use in Paper */
         options_items[OPTIONS_FIRST_SCHEME + k].flags =
@@ -444,9 +445,20 @@ static void set_video_mode(int m)
 {
     union REGS r;
 
+    tandy_leave_video2();
+
     r.h.ah = 0;
     r.h.al = (unsigned char)m;
     int86(0x10, &r, &r);
+}
+
+static int tandy_mode_ok(const Driver *d)
+{
+    if (d == &drv_tandy2)
+        return tandy_video2_active();
+    if (d == &drv_tandy16 || d == &drv_tandy)
+        return video_mode() == (d == &drv_tandy16 ? 9 : 0x0A);
+    return 1;
 }
 
 static unsigned long ticks(void)
@@ -2273,17 +2285,13 @@ static int games_were_loaded;
 
 static void leave_desktop(void)
 {
-    union REGS r;
-
     mouse_hide();
     mouse_shutdown();
     games_were_loaded = games_loaded();
     games_free();
     edit_suspend();
     critical_errors(0);
-    r.h.ah = 0;
-    r.h.al = (unsigned char)old_video_mode;
-    int86(0x10, &r, &r);
+    set_video_mode(old_video_mode);
 }
 
 /* And back: everything put back as it was, the folders read again (the program may have
@@ -2304,6 +2312,11 @@ static void return_desktop(void)
         if (A.win[i].open)
             files_load(&A.win[i], A.sort_by);
     gfx_start(gfx_driver());
+    if (!tandy_mode_ok(gfx_driver())) {
+        set_video_mode(old_video_mode);
+        printf("Could not restore the display mode.\n");
+        exit(1);
+    }
     mouse_init();
     if (games_were_loaded) {
         if (!games_load_index())
@@ -2741,10 +2754,9 @@ static void switch_theme(const Driver *d, const Theme *t)
         close_menu();
     mouse_hide();
     gfx_start(d);
-    if ((d == &drv_tandy16 && video_mode() != 9) ||
-        (d == &drv_tandy && video_mode() != 0x0A)) {
+    if (!tandy_mode_ok(d)) {
         gfx_start(old);
-        if (video_mode() != mode) {
+        if (video_mode() != mode || !tandy_mode_ok(old)) {
             set_video_mode(old_video_mode);
             printf("Could not restore the display mode.\n");
             exit(1);
@@ -2759,7 +2771,7 @@ static void switch_theme(const Driver *d, const Theme *t)
     mouse_init();
     draw_desktop(&FULL);
     mouse_show();
-    if (d == &drv_tandy16 || d == &drv_tandy)
+    if (d == &drv_tandy16 || d == &drv_tandy || d == &drv_tandy2)
         tandy_ink = d;
 }
 
@@ -2980,7 +2992,8 @@ static void run(int cmd)
         break;
     case CMD_TANDY_MODE:
         if (has_tandy)
-            switch_theme(gfx_driver() == &drv_tandy16 ? &drv_tandy : &drv_tandy16, &theme_ink);
+            switch_theme(gfx_driver() == &drv_tandy16 ? (has_video2 ? &drv_tandy2 : &drv_tandy) : &drv_tandy16,
+                         &theme_ink);
         break;
     case CMD_INK:
         if (has_tandy || A.has_ega)
@@ -3519,7 +3532,7 @@ static int shot(int scene, const char *path)
         int86(0x33, &r, &r);
         mouse_show();
         dump_screen("C:\\OUT\\PTRSHOWN.BIN");
-        if (gfx_driver() == &drv_tandy || gfx_driver() == &drv_tandy16) {
+        if (has_tandy) {
             int x, y, buttons;
             r.x.ax = 4;
             r.x.cx = SCREEN_MAX_W - 2;
@@ -3606,7 +3619,7 @@ static int shot(int scene, const char *path)
             } else {
                 on_key(0, 67);
             }
-            if (video_mode() != modes[i & 1] || SCREEN_W != ((i & 1) ? 320 : 640) ||
+            if (video_mode() != modes[i & 1] || tandy_video2_active() != (has_video2 && !(i & 1)) || SCREEN_W != ((i & 1) ? 320 : 640) ||
                 !E.open || !E.modified || E.cur != cur || E.anchor != anchor ||
                 tb_len(&E.t) != sizeof(message) - 1 || !A.win[EDIT_WIN].zoomed ||
                 A.win[EDIT_WIN].r.w != SCREEN_W - 8 || front_window() != EDIT_WIN ||
@@ -3803,6 +3816,8 @@ int main(int argc, char **argv)
             force = 3;
         else if (stricmp(argv[i], "/TANDY640") == 0)
             force = 4;
+        else if (stricmp(argv[i], "/TGA2") == 0)
+            force = 5;
         else if (strnicmp(argv[i], "/SHOT=", 6) == 0)
             scene = atoi(argv[i] + 6);
         else if (strnicmp(argv[i], "/DUMP=", 6) == 0)
@@ -3826,7 +3841,7 @@ int main(int argc, char **argv)
         else if (stricmp(argv[i], "/BENCH") == 0)
             bench = 1;
         else {
-            printf("PetiteGUI %s\nUsage: PETITE [/CGA | /EGA | /TANDY | /TANDY640] [/SCAN] [/LIST] [/RUN=name] [/MEM] [/SET=key:value]\n",
+            printf("PetiteGUI %s\nUsage: PETITE [/CGA | /EGA | /TANDY | /TANDY640 | /TGA2] [/SCAN] [/LIST] [/RUN=name] [/MEM] [/SET=key:value]\n",
                    PETITE_VERSION);
             return 1;
         }
@@ -3871,13 +3886,18 @@ int main(int argc, char **argv)
         printf("Ink needs an EGA or VGA card.\n");
         return 1;
     }
-    if (force >= 3 || !force) {
-        has_tandy = !i && tandy_detect() &&
-                    (old_mode == 2 || old_mode == 3) && tandy_reserve();
-        if (force >= 3 && !has_tandy) {
-            printf("Tandy mode needs a Tandy 1000 with 32 KB of safe video memory.\n");
-            return 1;
-        }
+    if ((force >= 3 || !force) && !i && tandy_detect() &&
+        (old_mode == 2 || old_mode == 3)) {
+        has_video2 = tandy_video2_detect() && tandy_reserve(1);
+        has_tandy = has_video2 || (force != 5 && tandy_reserve(0));
+    }
+    if (force == 5 && !has_video2) {
+        printf("Video II needs a recognized SL/2 and 64 KB of safe video memory.\n");
+        return 1;
+    }
+    if (force >= 3 && !has_tandy) {
+        printf("Tandy mode needs a Tandy 1000 with 32 KB of safe video memory.\n");
+        return 1;
     }
     app_init();
     fit_games_window();
@@ -3891,9 +3911,11 @@ int main(int argc, char **argv)
         A.theme = &theme_ink;
         if (force == 4)
             tandy_ink = &drv_tandy;
+        else if (has_video2 && (force == 5 || !force))
+            tandy_ink = &drv_tandy2;
         gfx_start(has_tandy ? tandy_ink : &drv_ega);
     }
-    if (has_tandy && video_mode() != (force == 4 ? 0x0A : 9)) {
+    if (has_tandy && !tandy_mode_ok(gfx_driver())) {
         set_video_mode(old_mode);
         printf("The BIOS refused the Tandy video mode. Try /CGA.\n");
         return 1;

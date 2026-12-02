@@ -63,7 +63,11 @@ extern const Driver drv_ega;
 extern const Driver drv_tandy;
 extern const Driver drv_tandy16;
 int tandy_detect(void);
-int tandy_reserve(void);
+extern const Driver drv_tandy2;
+int tandy_video2_detect(void);
+int tandy_video2_active(void);
+void tandy_leave_video2(void);
+int tandy_reserve(int video2);
 /* Set by main: an EGA or VGA is fitted (so Paper's ink and blanking go through it). */
 extern int gfx_has_ega;
 

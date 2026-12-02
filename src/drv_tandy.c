@@ -20,15 +20,38 @@ int tandy_detect(void)
            *(const uint8_t __far *)MK_FP(0xFC00, 0) == 0x21;
 }
 
-/* Mode 0Ah's 32 KiB of shared video memory reaches 98000h on a 640 KiB EX.
- * The usual Tandy BIOS only reserves the last 16 KiB for DOS. Reserve the
- * other 16 KiB via DOS, with the MCB immediately BELOW the video area.
- * Keep that allocation until DOS exits, even when Petite swaps out. */
-int tandy_reserve(void)
+/* Positive SL/2 identification. Do not infer Video II from a Tandy name,
+ * mode 0Ah support, or an EGA-like mode number. Other ROMs are not presumed. */
+int tandy_video2_detect(void)
+{
+    union REGS r;
+    struct SREGS regs;
+    const uint8_t __far *cfg;
+
+    if (!tandy_detect())
+        return 0;
+    memset(&r, 0, sizeof r);
+    segread(&regs);
+    r.x.ax = 0xC000;
+    int86x(0x15, &r, &r, &regs);
+    if (r.x.cflag || regs.es < 0xC000 || r.x.bx > 0xFFFAu ||
+        ((unsigned long)regs.es << 4) + r.x.bx + 4 > 0xFFFFFUL)
+        return 0;
+    cfg = (const uint8_t __far *)MK_FP(regs.es, r.x.bx);
+    return *(const unsigned __far *)cfg >= 3 &&
+           cfg[2] == 0xFF && cfg[3] == 0 && cfg[4] == 0x13;
+}
+
+static unsigned video_reserved;
+/* Reserve the DOS-owned part of the shared page: 9800h-9BFFh for
+ * original Tandy video, 9000h-9BFFh for the Video II 64 KiB aperture. */
+int tandy_reserve(int video2)
 {
     union REGS r;
     struct SREGS s;
     unsigned m, owner, strategy, spare = 0;
+    unsigned paras = video2 ? 0x0C00 : 0x0400;
+    unsigned base = 0x9C00 - paras;
     unsigned long next;
     const uint8_t __far *type;
 
@@ -52,15 +75,15 @@ int tandy_reserve(void)
             return 0;
         if (*type == 'Z')
             break;
-        if (*type != 'M' || next >= 0x9800)
+        if (*type != 'M' || next >= base)
             return 0;
         m = (unsigned)next;
     }
     owner = *(const unsigned __far *)MK_FP(m, 1);
     /* A smaller conventional arena already excludes video. */
-    if (next <= 0x9800)
-        return 1;
-    if (owner || next != 0x9C00 || m > 0x97FF)
+    if (next <= base)
+        return !video2; /* Video II also needs an allocated aperture to probe. */
+    if (owner || next != 0x9C00 || m >= base)
         return 0;
     r.x.ax = 0x5800;
     int86(0x21, &r, &r);
@@ -72,19 +95,20 @@ int tandy_reserve(void)
     int86(0x21, &r, &r);
     if (r.x.cflag)
         return 0;
-    if (_dos_allocmem(0x0400, &spare) != 0)
+    if (_dos_allocmem(paras, &spare) != 0)
         spare = 0;
     r.x.ax = 0x5801;
     r.x.bx = strategy;
     int86(0x21, &r, &r);
-    if (r.x.cflag || spare != 0x9800 ||
-        *(const uint8_t __far *)MK_FP(0x97FF, 0) != 'Z' ||
-        *(const unsigned __far *)MK_FP(0x97FF, 1) != _psp ||
-        *(const unsigned __far *)MK_FP(0x97FF, 3) != 0x0400) {
+    if (r.x.cflag || spare != base ||
+        *(const uint8_t __far *)MK_FP(base - 1, 0) != 'Z' ||
+        *(const unsigned __far *)MK_FP(base - 1, 1) != _psp ||
+        *(const unsigned __far *)MK_FP(base - 1, 3) != paras) {
         if (spare)
             _dos_freemem(spare);
         return 0;
     }
+    video_reserved = paras;
     return 1;
 }
 
@@ -319,6 +343,94 @@ const Driver drv_tandy = {
     tga_text, tga_copy_rows, 1
 };
 
+static int v2_active;
+
+int tandy_video2_active(void)
+{
+    return v2_active;
+}
+
+static void array_reg(uint8_t reg, uint8_t value)
+{
+    (void)inp(0x3DA);
+    outp(0x3DA, reg);
+    outp(0x3DE, value);
+}
+
+void tandy_leave_video2(void)
+{
+    if (v2_active) {
+        array_reg(5, 0);
+        v2_active = 0;
+    }
+}
+
+static uint8_t __far *packed_row(unsigned y)
+{
+    if (v2_active)
+        return (uint8_t __far *)MK_FP(0xA000, y * 320u);
+    return ROW(y);
+}
+
+static void v2_palette(const uint8_t *map)
+{
+    int i;
+    for (i = 0; i < 16; i++)
+        array_reg((uint8_t)(0x10 + i), map[i] & 15);
+}
+
+static int v2_alias(unsigned offset)
+{
+    volatile uint8_t __far *ram = (volatile uint8_t __far *)MK_FP(0x9000, offset);
+    volatile const uint8_t __far *view = (volatile const uint8_t __far *)MK_FP(0xA000, offset);
+    uint8_t original = *ram, value = original ^ 0xA5;
+    int ok;
+
+    *ram = value;
+    ok = *view == value;
+    value ^= 0xFF;
+    *ram = value;
+    ok = ok && *view == value;
+    *ram = original;
+    return ok;
+}
+
+static void v2_init(void)
+{
+    static const uint8_t regs[] = {4, 0xFF, 5, 6, 6, 200, 7, 0xE0, 9, 0, 12, 0, 13, 0};
+    uint8_t map[16];
+    union REGS r;
+    unsigned i;
+
+    /* Guard the hardware entry too, even if an unrelated caller picks the driver. */
+    if (video_reserved != 0x0C00 || !tandy_video2_detect())
+        return;
+    r.x.ax = 0x000A;
+    int86(0x10, &r, &r);
+    r.x.ax = 0x0F00;
+    int86(0x10, &r, &r);
+    if (r.h.al != 0x0A)
+        return;
+    /* No writes to A000 until it aliases the DOS allocation. Probe only
+     * the part DOS lent us; the final 16 KiB remain BIOS-reserved video. */
+    array_reg(5, 1);
+    if (!v2_alias(0) || !v2_alias(0xBFFFu)) {
+        array_reg(5, 0);
+        return;
+    }
+    for (i = 0; i < sizeof regs; i += 2) {
+        outp(0x3D4, regs[i]);
+        outp(0x3D5, regs[i + 1]);
+    }
+    for (i = 0; i < 16; i++)
+        map[i] = (uint8_t)i;
+    v2_palette(map);
+    array_reg(2, 0);
+    v2_active = 1;
+    for (i = 0; i < SCREEN_H; i++)
+        _fmemset(packed_row(i), 0, 320);
+}
+
 /* Mode 09h has the same scanline addresses, but two packed RGBI pixels
  * per byte. Unlike mode 0Ah, the pixel value is the actual palette index. */
 static void t16_palette(const uint8_t *map)
@@ -355,7 +467,7 @@ static void t16_init(void)
 static void t16_row(int x, int y, int w, const uint8_t *pair, int flip)
 {
     int g = x >> 1, last = (x + w - 1) >> 1;
-    uint8_t __far *p = ROW(y) + g;
+    uint8_t __far *p = packed_row(y) + g;
     uint8_t left = x & 1 ? 0x0F : 0xFF;
     uint8_t right = (x + w) & 1 ? 0xF0 : 0xFF;
 
@@ -379,12 +491,12 @@ static void t16_solid(int x, int y, int w, int h, uint8_t c, int flip)
 
     if (!flip && !(x & 1) && !(w & 1)) {
         for (; h; h--, y++)
-            _fmemset(ROW(y) + (x >> 1), v, w >> 1);
+            _fmemset(packed_row(y) + (x >> 1), v, w >> 1);
         return;
     }
     if (!flip && w >= 4) {
         for (; h; h--, y++) {
-            p = ROW(y) + (x >> 1);
+            p = packed_row(y) + (x >> 1);
             if (x & 1) {
                 *p = (uint8_t)((*p & 0xF0) | (v & 15));
                 p++;
@@ -425,7 +537,7 @@ static void t16_pattern(int x, int y, int w, int h, const uint8_t *pat, uint8_t 
 
 static void t16_bits(int x, int y, uint16_t bits, int n, uint8_t c, int flip)
 {
-    uint8_t __far *p = ROW(y) + (x >> 1);
+    uint8_t __far *p = packed_row(y) + (x >> 1);
     uint8_t v = (uint8_t)((c & 15) * 17), mask;
 
     if ((x & 1) && n > 0) {
@@ -472,19 +584,19 @@ static void t16_save(int x, int y, int w, int h, uint8_t __far *buf)
 {
     int n = t16_bytes(x, w), off = x >> 1;
     for (; h; h--, y++, buf += n)
-        _fmemcpy(buf, ROW(y) + off, n);
+        _fmemcpy(buf, packed_row(y) + off, n);
 }
 
 static void t16_restore(int x, int y, int w, int h, const uint8_t __far *buf)
 {
     int n = t16_bytes(x, w), off = x >> 1;
     for (; h; h--, y++, buf += n)
-        _fmemcpy(ROW(y) + off, buf, n);
+        _fmemcpy(packed_row(y) + off, buf, n);
 }
 
 static void t16_put_row(int x, int y, int n, const uint8_t *pix)
 {
-    uint8_t __far *p = ROW(y) + (x >> 1);
+    uint8_t __far *p = packed_row(y) + (x >> 1);
     for (; n > 0; n -= 2, pix += 2)
         *p++ = (uint8_t)((pix[0] << 4) | (pix[1] & 15));
 }
@@ -494,10 +606,10 @@ static void t16_copy_rows(int x, int y, int w, int h, int to_y)
     int off = x >> 1, n = w >> 1, r;
     if (to_y > y)
         for (r = h - 1; r >= 0; r--)
-            _fmemcpy(ROW(to_y + r) + off, ROW(y + r) + off, n);
+            _fmemcpy(packed_row(to_y + r) + off, packed_row(y + r) + off, n);
     else
         for (r = 0; r < h; r++)
-            _fmemcpy(ROW(to_y + r) + off, ROW(y + r) + off, n);
+            _fmemcpy(packed_row(to_y + r) + off, packed_row(y + r) + off, n);
 }
 
 static void t16_move_down(int x, int y, int w, int h, int dy)
@@ -507,7 +619,7 @@ static void t16_move_down(int x, int y, int w, int h, int dy)
 
 static uint8_t t16_peek(int x, int y)
 {
-    uint8_t v = ROW(y)[x >> 1];
+    uint8_t v = packed_row(y)[x >> 1];
     return x & 1 ? v & 15 : v >> 4;
 }
 
@@ -533,5 +645,25 @@ const Driver drv_tandy16 = {
     t16_init, t16_fill, t16_pattern, t16_span, t16_xor_fill,
     t16_size, t16_save, t16_restore, t16_dump,
     t16_put_row, t16_move_down, t16_xor_span, t16_peek, tga_blank, t16_palette,
+    t16_text, t16_copy_rows, 1
+};
+
+static int v2_dump(FILE *f)
+{
+    uint8_t buf[320];
+    unsigned y;
+    for (y = 0; y < SCREEN_H; y++) {
+        _fmemcpy(buf, packed_row(y), sizeof buf);
+        if (fwrite(buf, 1, sizeof buf, f) != sizeof buf)
+            return 0;
+    }
+    return fputc(0x12, f) != EOF; /* Private dump tag, not a BIOS mode. */
+}
+
+const Driver drv_tandy2 = {
+    "Ink (Tandy Video II)",
+    v2_init, t16_fill, t16_pattern, t16_span, t16_xor_fill,
+    t16_size, t16_save, t16_restore, v2_dump,
+    t16_put_row, t16_move_down, t16_xor_span, t16_peek, tga_blank, v2_palette,
     t16_text, t16_copy_rows, 1
 };

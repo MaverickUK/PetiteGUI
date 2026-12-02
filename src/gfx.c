@@ -16,6 +16,7 @@ static const uint8_t __far *font;
 
 void gfx_start(const Driver *d)
 {
+    tandy_leave_video2();
     D = d;
     SCREEN.w = gfx_width = d == &drv_tandy16 ? 320 : SCREEN_MAX_W;
     clip = SCREEN;

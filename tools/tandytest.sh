@@ -41,6 +41,7 @@ umb=false
 mount c "$work"
 mount d "$work/DDRIVE"
 c:
+PETITE /TGA2 /SHOT=0 /DUMP=OUT/V2BAD.BIN > OUT/V2EX.TXT
 PETITE /SHOT=0 /DUMP=OUT/AUTO.BIN
 PETITE /TANDY640 /SHOT=1 /DUMP=OUT/MENU.BIN
 PETITE /TANDY /SHOT=21 /DUMP=OUT/WHOLE.BIN
@@ -71,6 +72,8 @@ def read(name, size=32769):
     return b
 
 desk = read("AUTO")
+assert not (out / "V2BAD.BIN").exists()
+assert "needs a recognized SL/2" in (out / "V2EX.TXT").read_text()
 # Native packed blue/cyan checker. Wide Ink uses the two-plane layout.
 assert desk.count(0x31) > 1000 and desk.count(0x13) > 1000
 wide = read("MENU", 32768)
