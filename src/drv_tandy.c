@@ -318,3 +318,220 @@ const Driver drv_tandy = {
     tga_put_row, tga_move_down, tga_xor_span, tga_peek, tga_blank, tga_palette,
     tga_text, tga_copy_rows, 1
 };
+
+/* Mode 09h has the same scanline addresses, but two packed RGBI pixels
+ * per byte. Unlike mode 0Ah, the pixel value is the actual palette index. */
+static void t16_palette(const uint8_t *map)
+{
+    int i;
+    union REGS r;
+    for (i = 0; i < 16; i++) {
+        r.x.ax = 0x1000;
+        r.h.bl = (uint8_t)i;
+        r.h.bh = map[i] & 15;
+        int86(0x10, &r, &r);
+    }
+}
+
+static void t16_init(void)
+{
+    union REGS r;
+    uint8_t map[16];
+    int i;
+
+    r.x.ax = 0x0009;
+    int86(0x10, &r, &r);
+    r.x.ax = 0x0F00;
+    int86(0x10, &r, &r);
+    if (r.h.al != 9)
+        return;
+    for (i = 0; i < 16; i++)
+        map[i] = (uint8_t)i;
+    t16_palette(map);
+}
+
+/* Pattern repeat and solid fills share the same masked edges, with the
+ * interior in bytes. Phase zero is the leftmost pair on the screen. */
+static void t16_row(int x, int y, int w, const uint8_t *pair, int flip)
+{
+    int g = x >> 1, last = (x + w - 1) >> 1;
+    uint8_t __far *p = ROW(y) + g;
+    uint8_t left = x & 1 ? 0x0F : 0xFF;
+    uint8_t right = (x + w) & 1 ? 0xF0 : 0xFF;
+
+    for (; g <= last; g++, p++, left = 0xFF) {
+        uint8_t m = g == last ? left & right : left;
+        uint8_t v = pair[g & 3];
+        if (flip)
+            *p ^= m & v;
+        else if (m == 0xFF)
+            *p = v;
+        else
+            *p = (uint8_t)((*p & ~m) | (v & m));
+    }
+}
+
+static void t16_solid(int x, int y, int w, int h, uint8_t c, int flip)
+{
+    uint8_t v = (uint8_t)((c & 15) * 17), pair[4];
+    int bytes;
+    uint8_t __far *p;
+
+    if (!flip && !(x & 1) && !(w & 1)) {
+        for (; h; h--, y++)
+            _fmemset(ROW(y) + (x >> 1), v, w >> 1);
+        return;
+    }
+    if (!flip && w >= 4) {
+        for (; h; h--, y++) {
+            p = ROW(y) + (x >> 1);
+            if (x & 1) {
+                *p = (uint8_t)((*p & 0xF0) | (v & 15));
+                p++;
+            }
+            bytes = (w - (x & 1)) >> 1;
+            _fmemset(p, v, bytes);
+            if ((x + w) & 1) {
+                p += bytes;
+                *p = (uint8_t)((*p & 15) | (v & 0xF0));
+            }
+        }
+        return;
+    }
+    pair[0] = pair[1] = pair[2] = pair[3] = v;
+    for (; h; h--, y++)
+        t16_row(x, y, w, pair, flip);
+}
+
+static void t16_fill(int x, int y, int w, int h, uint8_t c)
+{
+    t16_solid(x, y, w, h, c, 0);
+}
+
+static void t16_pattern(int x, int y, int w, int h, const uint8_t *pat, uint8_t on, uint8_t off)
+{
+    uint8_t pair[2][4];
+    int i, p;
+
+    on &= 15;
+    off &= 15;
+    for (p = 0; p < 2; p++)
+        for (i = 0; i < 4; i++)
+            pair[p][i] = (uint8_t)(((pat[p] & (0x80 >> (i * 2)) ? on : off) << 4) |
+                                  (pat[p] & (0x40 >> (i * 2)) ? on : off));
+    for (; h; h--, y++)
+        t16_row(x, y, w, pair[y & 1], 0);
+}
+
+static void t16_bits(int x, int y, uint16_t bits, int n, uint8_t c, int flip)
+{
+    uint8_t __far *p = ROW(y) + (x >> 1);
+    uint8_t v = (uint8_t)((c & 15) * 17), mask;
+
+    if ((x & 1) && n > 0) {
+        if (bits & 0x8000u)
+            *p = flip ? (uint8_t)(*p ^ (v & 15)) : (uint8_t)((*p & 0xF0) | (v & 15));
+        p++;
+        bits <<= 1;
+        n--;
+    }
+    for (; n > 0 && bits; n -= 2, bits <<= 2, p++) {
+        mask = (bits & 0x8000u ? 0xF0 : 0) | (n > 1 && (bits & 0x4000u) ? 15 : 0);
+        if (mask)
+            *p = flip ? (uint8_t)(*p ^ (v & mask)) : (uint8_t)((*p & ~mask) | (v & mask));
+    }
+}
+
+static void t16_span(int x, int y, uint16_t bits, int n, uint8_t c)
+{
+    t16_bits(x, y, bits, n, c, 0);
+}
+
+static void t16_xor_span(int x, int y, uint16_t bits, int n, uint8_t c)
+{
+    t16_bits(x, y, bits, n, c, 1);
+}
+
+static void t16_xor_fill(int x, int y, int w, int h)
+{
+    t16_solid(x, y, w, h, 15, 1);
+}
+
+static int t16_bytes(int x, int w)
+{
+    return ((x + w - 1) >> 1) - (x >> 1) + 1;
+}
+
+static long t16_size(int x, int y, int w, int h)
+{
+    (void)y;
+    return (long)t16_bytes(x, w) * h;
+}
+
+static void t16_save(int x, int y, int w, int h, uint8_t __far *buf)
+{
+    int n = t16_bytes(x, w), off = x >> 1;
+    for (; h; h--, y++, buf += n)
+        _fmemcpy(buf, ROW(y) + off, n);
+}
+
+static void t16_restore(int x, int y, int w, int h, const uint8_t __far *buf)
+{
+    int n = t16_bytes(x, w), off = x >> 1;
+    for (; h; h--, y++, buf += n)
+        _fmemcpy(ROW(y) + off, buf, n);
+}
+
+static void t16_put_row(int x, int y, int n, const uint8_t *pix)
+{
+    uint8_t __far *p = ROW(y) + (x >> 1);
+    for (; n > 0; n -= 2, pix += 2)
+        *p++ = (uint8_t)((pix[0] << 4) | (pix[1] & 15));
+}
+
+static void t16_copy_rows(int x, int y, int w, int h, int to_y)
+{
+    int off = x >> 1, n = w >> 1, r;
+    if (to_y > y)
+        for (r = h - 1; r >= 0; r--)
+            _fmemcpy(ROW(to_y + r) + off, ROW(y + r) + off, n);
+    else
+        for (r = 0; r < h; r++)
+            _fmemcpy(ROW(to_y + r) + off, ROW(y + r) + off, n);
+}
+
+static void t16_move_down(int x, int y, int w, int h, int dy)
+{
+    t16_copy_rows(x, y, w, h, y + dy);
+}
+
+static uint8_t t16_peek(int x, int y)
+{
+    uint8_t v = ROW(y)[x >> 1];
+    return x & 1 ? v & 15 : v >> 4;
+}
+
+/* Append the mode to the otherwise identical 32 KiB dump. */
+static int t16_dump(FILE *f)
+{
+    return tga_dump(f) && fputc(9, f) != EOF;
+}
+
+static void t16_text(int x, int y, const uint8_t __far *font, const char *s, int n, uint8_t c)
+{
+    int r, i;
+    for (r = 0; r < 8; r++)
+        for (i = 0; i < n; i++) {
+            uint16_t bits = (uint16_t)font[(uint8_t)s[i] * 8 + r] << 8;
+            if (bits)
+                t16_span(x + 8 * i, y + r, bits, 8, c);
+        }
+}
+
+const Driver drv_tandy16 = {
+    "Ink (Tandy 16-colour)",
+    t16_init, t16_fill, t16_pattern, t16_span, t16_xor_fill,
+    t16_size, t16_save, t16_restore, t16_dump,
+    t16_put_row, t16_move_down, t16_xor_span, t16_peek, tga_blank, t16_palette,
+    t16_text, t16_copy_rows, 1
+};

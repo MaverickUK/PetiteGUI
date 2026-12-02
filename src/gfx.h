@@ -1,7 +1,7 @@
 /* Drawing. A Driver knows one video mode's memory layout; everything above it calls only
  * the gfx_ functions, which clip to the current clip rectangle and then call the driver.
  *
- * All drivers are 640x200, so the desktop layout is shared. */
+ * The 320- and 640-pixel drivers share the same drawing interface. */
 #ifndef GFX_H
 #define GFX_H
 
@@ -9,7 +9,9 @@
 #include <stdio.h>
 #include "rect.h"
 
-#define SCREEN_W 640
+#define SCREEN_MAX_W 640
+extern int gfx_width;
+#define SCREEN_W gfx_width
 #define SCREEN_H 200
 
 typedef struct Driver {
@@ -59,6 +61,7 @@ typedef struct Driver {
 extern const Driver drv_cga;
 extern const Driver drv_ega;
 extern const Driver drv_tandy;
+extern const Driver drv_tandy16;
 int tandy_detect(void);
 int tandy_reserve(void);
 /* Set by main: an EGA or VGA is fitted (so Paper's ink and blanking go through it). */

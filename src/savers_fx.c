@@ -15,7 +15,7 @@ static unsigned long cycle_next;
 
 void cycle_start(void)
 {
-    static uint8_t row[SCREEN_W];
+    static uint8_t row[SCREEN_MAX_W];
     long d, dy;
     int x, y, dx, band, colour = sv_colour();
 
@@ -198,7 +198,7 @@ void lines_step(void)
         for (v = 0; v < CORNERS; v++) {
             ax = (int)(((long)freq_x[p][v] * lines_t >> 3) + phase_x[p][v]) & 255;
             ay = (int)(((long)freq_y[p][v] * lines_t >> 3) + phase_y[p][v]) & 255;
-            trail_x[p][trail_head][v] = SCREEN_W / 2 + (int)((long)sl_sin[ax] * 300 >> 14);
+            trail_x[p][trail_head][v] = SCREEN_W / 2 + (int)((long)sl_sin[ax] * (SCREEN_W / 2 - 20) >> 14);
             trail_y[p][trail_head][v] = SCREEN_H / 2 + (int)((long)sl_sin[ay] * 92 >> 14);
         }
         draw_shape(p, trail_head);

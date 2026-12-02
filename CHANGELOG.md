@@ -2,6 +2,13 @@
 
 All notable changes, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [SemVer](https://semver.org/).
 
+## [0.14.0] - 2026-12-02
+
+### Added
+
+- Native Tandy 320×200 in 16 colors, with a compact desktop, as the default Tandy mode.
+- F9 or Options switches between the two native Tandy resolutions without losing the open windows, selections or unsaved text. `/TANDY640` starts at 640×200.
+
 ## [0.13.0] - 2026-12-02
 
 ### Added
@@ -270,7 +277,8 @@ The basics, in two looks.
 - `tools/check-changelog.sh`, run by CI on every push and pull request: the version is SemVer, this changelog has a dated section for it, and a change to what's built bumps the version and adds to the changelog.
 - Badges in the README: build, release, latest version, SemVer, changelog, licence.
 
-[0.13.0]: https://github.com/astrobleem/PetiteGUI/compare/db3b9d4...main
+[0.14.0]: https://github.com/astrobleem/PetiteGUI/compare/e09b031...main
+[0.13.0]: https://github.com/astrobleem/PetiteGUI/commit/e09b0310b59ff97329669fe02624a7a1b3fd925e
 [0.12.1]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.1
 [0.12.0]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.0
 [0.11.3]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.3

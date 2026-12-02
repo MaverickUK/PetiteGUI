@@ -7,15 +7,17 @@ const uint8_t PAT_CHECKER[2] = { 0xAA, 0x55 };
 const uint8_t PAT_DOTS[2] = { 0xAA, 0xAA };
 
 int gfx_has_ega;
+int gfx_width = SCREEN_MAX_W;
 static const Driver *D;
 static Rect clip;
-static const Rect SCREEN = { 0, 0, SCREEN_W, SCREEN_H };
+static Rect SCREEN = { 0, 0, SCREEN_MAX_W, SCREEN_H };
 /* The system BIOS keeps an 8x8 font for characters 0-127 here, on every PC. */
 static const uint8_t __far *font;
 
 void gfx_start(const Driver *d)
 {
     D = d;
+    SCREEN.w = gfx_width = d == &drv_tandy16 ? 320 : SCREEN_MAX_W;
     clip = SCREEN;
     font = (const uint8_t __far *)MK_FP(0xF000, 0xFA6E);
     D->init();

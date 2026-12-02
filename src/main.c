@@ -1,8 +1,10 @@
-/* PetiteGUI: a small desktop for CGA and EGA PCs.
+/* PetiteGUI: a small desktop for CGA, EGA and Tandy PCs.
  *
  *   PETITE            Ink on an EGA or VGA, Paper on a CGA
  *   PETITE /CGA       Paper, whatever the card
  *   PETITE /EGA       Ink (needs an EGA or VGA)
+ *   PETITE /TANDY     Native 320x200 in 16 colours on Tandy
+ *   PETITE /TANDY640  Native 640x200 in four colours on Tandy; F9 switches live
  *   PETITE /SCAN      scan for games now, rather than when the list is first opened
  *   PETITE /LIST      print the games list (scanning if there's no index) and quit
  *   PETITE /RUN=name  run the first game whose name contains name, then quit
@@ -61,7 +63,7 @@ enum {
     CMD_EDIT_FILE, CMD_SAVE, CMD_SAVE_CLOSE, CMD_CLOSE_NOW, CMD_SAVE_QUIT, CMD_QUIT_NOW, CMD_UP,
     CMD_SAVER_NOW, CMD_RUN_DIALOG, CMD_DOS_PROMPT, CMD_RENAME, CMD_MOVE,
     CMD_NEW_TEXT, CMD_SAVE_AS, CMD_CUT, CMD_COPY_TEXT, CMD_PASTE, CMD_SELECT_ALL, CMD_FIND,
-    CMD_FIND_NEXT, CMD_BY_DATE
+    CMD_FIND_NEXT, CMD_BY_DATE, CMD_TANDY_MODE
 };
 #define CMD_SAVER_PICK 300 /* + a saver's index + 2: SAVER_RANDOM is 300, SAVER_OFF 301 */
 #define CMD_SAVER_DELAY 400 /* + minutes */
@@ -182,7 +184,10 @@ static MenuItem options_items[] = {
     { "Midnight", NULL, 0, CMD_SCHEME + 5 },
     { "Rust", NULL, 0, CMD_SCHEME + 6 },
     { "Teal", NULL, 0, CMD_SCHEME + 7 },
+    { "", NULL, MI_SEP, 0 },
+    { "640x200 (4 colors)", "F9", 0, CMD_TANDY_MODE },
 };
+#define TANDY_OPTION (COUNT(options_items) - 1)
 #define OPTIONS_FIRST_SCHEME 3 /* the index of "Classic" in options_items */
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #define FILE_MENU 1
@@ -215,11 +220,34 @@ static void sort_windows(void)
     }
 }
 
+static void position_icons(void)
+{
+    int i;
+    for (i = 0; i < A.nicons; i++) {
+        A.icon[i].x = SCREEN_W - 36 - (i / 5) * (SCREEN_W == 320 ? 50 : 56);
+        if (SCREEN_W != 320)
+            A.icon[i].x -= 8;
+        A.icon[i].y = MENU_H + 12 + (i % 5) * 36;
+    }
+}
+
+static void position_menus(void)
+{
+    static const char *const wide[] = {"System", "File", "Edit", "View", "Games", "Saver", "Options"};
+    static const char *const narrow[] = {"Sys", "File", "Edit", "View", "Game", "Saver", "Opt"};
+    int i, x = SCREEN_W == 320 ? 4 : 16;
+    for (i = 0; i < NUM_MENUS; i++) {
+        A.menu[i].title = SCREEN_W == 320 ? narrow[i] : wide[i];
+        A.menu[i].x = x;
+        x += gfx_text_w(A.menu[i].title) + (SCREEN_W == 320 ? 8 : 16);
+    }
+}
+
 /* An icon for each drive, then the games, in columns of five from the right. */
 static void layout_icons(void)
 {
     Drive d[MAX_DRIVES];
-    int n = drives_find(d), i, k = 0, col = 0, row = 0;
+    int n = drives_find(d), i, k = 0;
     Icon *ic;
 
     for (i = 0; i < n && k < MAX_ICONS - 1; i++, k++) {
@@ -232,15 +260,8 @@ static void layout_icons(void)
     strcpy(A.icon[k].label, "Games");
     A.icon[k].kind = ICON_GAMES;
     A.icon[k++].drive = 0;
-    for (i = 0; i < k; i++) {
-        A.icon[i].x = SCREEN_W - 44 - col * 56;
-        A.icon[i].y = MENU_H + 12 + row * 36;
-        if (++row >= 5) {
-            row = 0;
-            col++;
-        }
-    }
     A.nicons = k;
+    position_icons();
     A.sel_icon = -1;
 }
 
@@ -264,9 +285,8 @@ static void app_init(void)
         { 24, MENU_H + 14, 264, 100 }, { 176, MENU_H + 30, 336, 122 },
         { 64, MENU_H + 46, 336, 122 }, { 104, MENU_H + 22, 336, 122 }
     };
-    static const char *const titles[NUM_MENUS] = { "System", "File", "Edit", "View", "Games", "Saver", "Options" };
     MenuItem *items[NUM_MENUS];
-    int counts[NUM_MENUS], i, x = 16;
+    int counts[NUM_MENUS], i;
 
     memset(&A, 0, sizeof A);
     /* Four folder windows, closed until a drive is opened; the first hard disk's is open */
@@ -312,14 +332,12 @@ static void app_init(void)
     items[5] = saver_items;
     counts[5] = COUNT(saver_items);
     items[6] = options_items;
-    counts[6] = COUNT(options_items);
+    counts[6] = COUNT(options_items) - (has_tandy ? 0 : 2);
     for (i = 0; i < NUM_MENUS; i++) {
-        A.menu[i].title = titles[i];
         A.menu[i].items = items[i];
         A.menu[i].n = counts[i];
-        A.menu[i].x = x;
-        x += gfx_text_w(titles[i]) + 16;
     }
+    position_menus();
     A.menu[CONTEXT_MENU].title = "";
     A.menu[CONTEXT_MENU].items = file_context;
     A.menu[CONTEXT_MENU].n = COUNT(file_context);
@@ -395,6 +413,8 @@ static void update_menus(void)
     view_items[1].flags = (uint8_t)(A.sort_by == SORT_SIZE ? MI_CHECK : 0);
     view_items[2].flags = (uint8_t)(A.sort_by == SORT_DATE ? MI_CHECK : 0);
     options_items[0].flags = (uint8_t)(A.theme == &theme_paper ? MI_CHECK : 0);
+    options_items[1].label = has_tandy ? "Ink (Tandy)" : "Ink (EGA)";
+    options_items[TANDY_OPTION].label = SCREEN_W == 320 ? "640x200 (4 colors)" : "320x200 (16 colors)";
     options_items[1].flags = (uint8_t)(!(A.has_ega || has_tandy) ? MI_OFF : (A.theme == &theme_ink ? MI_CHECK : 0));
     for (k = 0; k < INK_SCHEMES; k++) /* Ink's colours: no use in Paper */
         options_items[OPTIONS_FIRST_SCHEME + k].flags =
@@ -466,7 +486,7 @@ static void read_clock(char *out)
 
 /* ---- Redrawing ---- */
 
-static const Rect FULL = { 0, 0, SCREEN_W, SCREEN_H };
+static Rect FULL = { 0, 0, SCREEN_MAX_W, SCREEN_H };
 
 static void redraw(const Rect *area)
 {
@@ -2148,18 +2168,18 @@ static void fit_games_window(void)
     need = SNAP8_UP(need);
     if (need < 432)
         need = 432;
-    if (need > 624)
-        need = 624;
+    if (need > SCREEN_W - 16)
+        need = SCREEN_W - 16;
     if (w->zoomed) { /* it stays filling the screen; unzoomed, it'll be the new width */
         w->normal.w = need;
-        if (w->normal.x + need > 632)
-            w->normal.x = SNAP8(632 - need);
+        if (w->normal.x + need > SCREEN_W - 8)
+            w->normal.x = SNAP8(SCREEN_W - 8 - need);
         if (w->normal.x < 0)
             w->normal.x = 0;
     } else {
         w->r.w = need;
-        if (w->r.x + need > 632)
-            w->r.x = SNAP8(632 - need);
+        if (w->r.x + need > SCREEN_W - 8)
+            w->r.x = SNAP8(SCREEN_W - 8 - need);
         if (w->r.x < 0)
             w->r.x = 0;
     }
@@ -2667,16 +2687,80 @@ static void choose_saver(int cmd)
 
 /* ---- Commands ---- */
 
+/* Restore each screen width's arrangement independently. The window and
+ * editor models stay live, including selections, unsaved text and z order. */
+static int min_int(int a, int b) { return a < b ? a : b; }
+static int max_int(int a, int b) { return a > b ? a : b; }
+static Rect arrangements[2][NUM_WINS];
+static int arranged[2];
+static const Driver *tandy_ink = &drv_tandy16;
+
+static void relayout(int old_width)
+{
+    int i, old_narrow = old_width == 320, narrow = SCREEN_W == 320;
+
+    FULL.w = SCREEN_W;
+    if (old_width == SCREEN_W)
+        return;
+    for (i = 0; i < NUM_WINS; i++) {
+        Win *w = &A.win[i];
+        Rect r = w->zoomed ? w->normal : w->r;
+
+        arrangements[old_narrow][i] = r;
+        if (arranged[narrow])
+            r = arrangements[narrow][i];
+        else if (narrow) {
+            r.x = SNAP8(max_int(0, r.x) / 4);
+            r.w = min_int(r.w, i == EDIT_WIN ? 304 : i == GAMES_WIN ? 304 : 216);
+            if (i == EDIT_WIN || i == GAMES_WIN)
+                r.x = 8;
+        }
+        r.w = min_int(r.w, SCREEN_W - 8);
+        r.x = max_int(0, min_int(r.x, SCREEN_W - 8 - r.w));
+        if (w->zoomed) {
+            w->normal = r;
+            w->r = rect_make(0, MENU_H + 1, SCREEN_W - 8, SCREEN_H - MENU_H - 1 - SHADOW_Y);
+        } else {
+            w->r = r;
+        }
+        after_resize(i);
+    }
+    arranged[old_narrow] = 1;
+    position_icons();
+    position_menus();
+}
+
 static void switch_theme(const Driver *d, const Theme *t)
 {
-    if (A.theme == t)
+    const Driver *old = gfx_driver();
+    int width = SCREEN_W, mode = video_mode();
+
+    if (old == d || A.alert_on)
         return;
+    if (A.open_menu >= 0)
+        close_menu();
     mouse_hide();
-    A.theme = t;
     gfx_start(d);
+    if ((d == &drv_tandy16 && video_mode() != 9) ||
+        (d == &drv_tandy && video_mode() != 0x0A)) {
+        gfx_start(old);
+        if (video_mode() != mode) {
+            set_video_mode(old_video_mode);
+            printf("Could not restore the display mode.\n");
+            exit(1);
+        }
+        mouse_init();
+        draw_desktop(&FULL);
+        mouse_show();
+        return;
+    }
+    A.theme = t;
+    relayout(width);
     mouse_init();
     draw_desktop(&FULL);
     mouse_show();
+    if (d == &drv_tandy16 || d == &drv_tandy)
+        tandy_ink = d;
 }
 
 /* Ink's colour scheme: kept in PETITE.CFG, and shown at once if Ink is in use. */
@@ -2707,7 +2791,7 @@ static void run(int cmd)
     }
     switch (cmd) {
     case CMD_ABOUT:
-        sprintf(line, "PetiteGUI %s, for CGA and EGA", PETITE_VERSION);
+        sprintf(line, "PetiteGUI %s", PETITE_VERSION);
         set_alert(line, "github.com/MaverickUK/PetiteGUI", "OK", NULL, CMD_NONE);
         A.alert.logo = 1;
         open_alert();
@@ -2894,9 +2978,13 @@ static void run(int cmd)
     case CMD_PAPER:
         switch_theme(&drv_cga, &theme_paper);
         break;
+    case CMD_TANDY_MODE:
+        if (has_tandy)
+            switch_theme(gfx_driver() == &drv_tandy16 ? &drv_tandy : &drv_tandy16, &theme_ink);
+        break;
     case CMD_INK:
         if (has_tandy || A.has_ega)
-            switch_theme(has_tandy ? &drv_tandy : &drv_ega, &theme_ink);
+            switch_theme(has_tandy ? tandy_ink : &drv_ega, &theme_ink);
         break;
     }
 }
@@ -3108,6 +3196,10 @@ static void on_key(int ch, int ext)
     if (A.open_menu >= 0) {
         if (ch == 27)
             close_menu();
+        return;
+    }
+    if (ch == 0 && ext == 67 && has_tandy) { /* F9 */
+        run(CMD_TANDY_MODE);
         return;
     }
     if (f == EDIT_WIN && E.open && !command_key(ch, ext)) {
@@ -3427,10 +3519,10 @@ static int shot(int scene, const char *path)
         int86(0x33, &r, &r);
         mouse_show();
         dump_screen("C:\\OUT\\PTRSHOWN.BIN");
-        if (gfx_driver() == &drv_tandy) {
+        if (gfx_driver() == &drv_tandy || gfx_driver() == &drv_tandy16) {
             int x, y, buttons;
             r.x.ax = 4;
-            r.x.cx = SCREEN_W - 2;
+            r.x.cx = SCREEN_MAX_W - 2;
             r.x.dx = SCREEN_H - 1;
             int86(0x33, &r, &r);
             mouse_read(&x, &y, &buttons);
@@ -3485,6 +3577,54 @@ static int shot(int scene, const char *path)
         zoom_window(GAMES_WIN);
         fprintf(out, "%d %d\n", A.win[GAMES_WIN].zoomed, A.win[GAMES_WIN].r.w);
         fclose(out);
+    } else if (scene == 27) { /* live mode change, with a dirty editor and folder open */
+        static const char message[] = "Unsaved text survives both screen widths.";
+        unsigned cur, anchor;
+        int i, k, sel, top, initial = SCREEN_W, modes[2];
+
+        if (!has_tandy || !mouse_init() || initial != 320 || video_mode() != 9)
+            return 0;
+        enter_dir(1, "MANY");
+        select_row(1, 15);
+        sel = A.win[1].sel;
+        top = A.win[1].top;
+        run(CMD_NEW_TEXT);
+        if (!E.open || front_window() != EDIT_WIN)
+            return 0;
+        for (i = 0; message[i]; i++)
+            edit_key(message[i], 0, 0);
+        edit_key(0, 75, 1); /* Shift+Left: preserve a real selection */
+        cur = E.cur;
+        anchor = E.anchor;
+        zoom_window(EDIT_WIN);
+        modes[0] = 0x0A;
+        modes[1] = 9;
+        for (i = 0; i < 6; i++) {
+            if (i & 1) { /* the command behind the Options menu */
+                open_menu(OPTIONS_MENU);
+                run(CMD_TANDY_MODE);
+            } else {
+                on_key(0, 67);
+            }
+            if (video_mode() != modes[i & 1] || SCREEN_W != ((i & 1) ? 320 : 640) ||
+                !E.open || !E.modified || E.cur != cur || E.anchor != anchor ||
+                tb_len(&E.t) != sizeof(message) - 1 || !A.win[EDIT_WIN].zoomed ||
+                A.win[EDIT_WIN].r.w != SCREEN_W - 8 || front_window() != EDIT_WIN ||
+                !A.win[1].open || A.win[1].sel != sel || A.win[1].top != top)
+                return 0;
+            for (k = 0; message[k]; k++)
+                if (tb_at(&E.t, k) != message[k])
+                    return 0;
+            if (i == 0)
+                dump_screen("C:\\OUT\\SWIDE.BIN");
+        }
+        mouse_hide();
+        for (i = 0; i < 16; i++)
+            gfx_fill(i * 8, SCREEN_H - 8, 8, 8, (uint8_t)i);
+        for (i = 0; i < 16; i++)
+            if (gfx_peek(i * 8 + 3, SCREEN_H - 1) != (uint8_t)i)
+                return 0;
+        mouse_shutdown();
     } else if (scene == 9) { /* System > About */
         run(CMD_ABOUT);
     } else if (scene == 3) {
@@ -3661,6 +3801,8 @@ int main(int argc, char **argv)
             force = 2;
         else if (stricmp(argv[i], "/TANDY") == 0)
             force = 3;
+        else if (stricmp(argv[i], "/TANDY640") == 0)
+            force = 4;
         else if (strnicmp(argv[i], "/SHOT=", 6) == 0)
             scene = atoi(argv[i] + 6);
         else if (strnicmp(argv[i], "/DUMP=", 6) == 0)
@@ -3684,7 +3826,7 @@ int main(int argc, char **argv)
         else if (stricmp(argv[i], "/BENCH") == 0)
             bench = 1;
         else {
-            printf("PetiteGUI %s\nUsage: PETITE [/CGA | /EGA | /TANDY] [/SCAN] [/LIST] [/RUN=name] [/MEM] [/SET=key:value]\n",
+            printf("PetiteGUI %s\nUsage: PETITE [/CGA | /EGA | /TANDY | /TANDY640] [/SCAN] [/LIST] [/RUN=name] [/MEM] [/SET=key:value]\n",
                    PETITE_VERSION);
             return 1;
         }
@@ -3724,21 +3866,22 @@ int main(int argc, char **argv)
             return run_by_name(run_name);
     }
 
-    app_init();
-    fit_games_window();
-    A.has_ega = detect_ega();
-    if (force == 2 && !A.has_ega) {
+    i = detect_ega();
+    if (force == 2 && !i) {
         printf("Ink needs an EGA or VGA card.\n");
         return 1;
     }
-    if (force == 3 || (!force && !A.has_ega && tandy_detect())) {
-        has_tandy = !A.has_ega && tandy_detect() &&
+    if (force >= 3 || !force) {
+        has_tandy = !i && tandy_detect() &&
                     (old_mode == 2 || old_mode == 3) && tandy_reserve();
-        if (force == 3 && !has_tandy) {
+        if (force >= 3 && !has_tandy) {
             printf("Tandy mode needs a Tandy 1000 with 32 KB of safe video memory.\n");
             return 1;
         }
     }
+    app_init();
+    fit_games_window();
+    A.has_ega = i;
     draw_init();
     gfx_has_ega = A.has_ega;
     if (force == 1 || (!force && !A.has_ega && !has_tandy)) {
@@ -3746,13 +3889,17 @@ int main(int argc, char **argv)
         gfx_start(&drv_cga);
     } else {
         A.theme = &theme_ink;
-        gfx_start(has_tandy ? &drv_tandy : &drv_ega);
+        if (force == 4)
+            tandy_ink = &drv_tandy;
+        gfx_start(has_tandy ? tandy_ink : &drv_ega);
     }
-    if (has_tandy && video_mode() != 0x0A) {
+    if (has_tandy && video_mode() != (force == 4 ? 0x0A : 9)) {
         set_video_mode(old_mode);
-        printf("The BIOS refused Tandy mode 0Ah. Try /CGA.\n");
+        printf("The BIOS refused the Tandy video mode. Try /CGA.\n");
         return 1;
     }
+
+    relayout(SCREEN_MAX_W);
 
     if (saver != SAVER_UNKNOWN) { /* run a saver for some steps, then dump the screen (tests) */
         FILE *f;

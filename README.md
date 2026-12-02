@@ -22,9 +22,12 @@ A small mouse based desktop for CGA, EGA and Tandy PCs designed for simple file 
 |---|---|---|---|
 | **Paper** | CGA 06h, 640×200 | Black and white, with dithered greys | CGA, Tandy, EGA or VGA |
 | **Ink** | EGA 0Eh, 640×200 | 16 | EGA or VGA |
-| **Ink (Tandy)** | Tandy 0Ah, 640×200 | Four | Tandy 1000 with the standard 640 KB / 624 KB BIOS layout |
+| **Ink (Tandy)** | Tandy 09h, 320×200 | 16 | Tandy 1000 with the standard 640 KB / 624 KB BIOS layout |
+| **Wide Ink (Tandy)** | Tandy 0Ah, 640×200 | Four | Same |
 
-Run `PETITE` from DOS text mode; it selects native Tandy Ink when it detects a compatible Tandy and can reserve the shared video memory. Use `PETITE /TANDY` to require it or `PETITE /CGA` for Paper. If a resident program occupies the top of conventional memory or DOS has linked UMBs, native mode refuses to start rather than overwrite memory. Use a DOS mouse driver such as CuteMouse; PetiteGUI draws the pointer itself in Tandy mode. Tested in DOSBox-X's 8088-class Tandy configuration, not yet on a physical EX.
+Run `PETITE` from DOS text mode. On a compatible Tandy it starts in 320×200 with 16 colors and a compact desktop. Press **F9** or choose the resolution under **Options** (**Opt** at 320×200) to switch to 640×200 and back without closing windows or losing edits. Use `/TANDY` to require 16-color mode, `/TANDY640` to start wide, or `/CGA` for monochrome Paper.
+
+Load a DOS mouse driver such as CuteMouse first. PetiteGUI checks that the shared video memory is safe before changing modes. Start from a fresh DOS boot: a resident program occupying the top of memory (including Windows XT's `RESERVE.COM`) or linked DOS UMBs can prevent native mode. Tested in DOSBox-X's 8088-class Tandy configuration, not yet on a physical EX.
 
 ## What it does
 

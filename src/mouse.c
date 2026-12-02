@@ -42,12 +42,12 @@ static uint16_t shape[32];
 /* DOS drivers don't all know mode 0Ah's banked planes. Keep their cursor
  * hidden and use INT 33h only for input; draw and restore the arrow here. */
 static int soft, drawn, cx, cy, cw, ch;
-static uint8_t beneath[6 * ARROW_ROWS];
+static uint8_t beneath[8 * ARROW_ROWS];
 
 static void soft_erase(void)
 {
     if (drawn)
-        drv_tandy.restore(cx, cy, cw, ch, beneath);
+        gfx_driver()->restore(cx, cy, cw, ch, beneath);
     drawn = 0;
 }
 
@@ -64,10 +64,10 @@ static void soft_track(int x, int y)
     cw = SCREEN_W - x < 12 ? SCREEN_W - x : 12;
     ch = SCREEN_H - y < (int)ARROW_ROWS ? SCREEN_H - y : (int)ARROW_ROWS;
     clip = (uint16_t)(0xFFFFu << (16 - cw));
-    drv_tandy.save(x, y, cw, ch, beneath);
+    gfx_driver()->save(x, y, cw, ch, beneath);
     for (r = 0; r < ch; r++) {
-        drv_tandy.span(x, y + r, (uint16_t)(~shape[r] & ~shape[16 + r] & clip), cw, 0);
-        drv_tandy.span(x, y + r, (uint16_t)(shape[16 + r] & clip), cw, 15);
+        gfx_driver()->span(x, y + r, (uint16_t)(~shape[r] & ~shape[16 + r] & clip), cw, 0);
+        gfx_driver()->span(x, y + r, (uint16_t)(shape[16 + r] & clip), cw, 15);
     }
     drawn = 1;
 }
@@ -108,7 +108,7 @@ int mouse_init(void)
     void __far *fp;
 
     present = 0;
-    soft = gfx_driver() == &drv_tandy;
+    soft = gfx_driver() == &drv_tandy || gfx_driver() == &drv_tandy16;
     drawn = 0;
     if (vec == 0) /* no driver: INT 33h would jump to 0000:0000 on DOS 2 */
         return 0;
@@ -129,7 +129,7 @@ int mouse_init(void)
 
     r.x.ax = 7;
     r.x.cx = 0;
-    r.x.dx = SCREEN_W - 1;
+    r.x.dx = SCREEN_MAX_W - 1; /* INT 33h uses 640 units even in 320-pixel modes. */
     int86(0x33, &r, &r);
     r.x.ax = 8;
     r.x.cx = 0;
@@ -149,7 +149,7 @@ int mouse_init(void)
     }
 
     r.x.ax = 4; /* start in the middle */
-    r.x.cx = SCREEN_W / 2;
+    r.x.cx = SCREEN_MAX_W / 2;
     r.x.dx = SCREEN_H / 2;
     int86(0x33, &r, &r);
     return 1;
@@ -181,7 +181,7 @@ void mouse_show(void)
         return;
     if (soft) {
         read_state(&r);
-        soft_track(bound(r.x.cx, SCREEN_W), bound(r.x.dx, SCREEN_H));
+        soft_track(bound(r.x.cx / (SCREEN_MAX_W / SCREEN_W), SCREEN_W), bound(r.x.dx, SCREEN_H));
         return;
     }
     r.x.ax = 1; /* show; it also ends a function 10h region */
@@ -246,7 +246,7 @@ void mouse_read(int *x, int *y, int *buttons)
     *y = (int)r.x.dx;
     *buttons = r.h.bl; /* BH is the wheel's */
     if (soft) {
-        *x = bound(r.x.cx, SCREEN_W);
+        *x = bound(r.x.cx / (SCREEN_MAX_W / SCREEN_W), SCREEN_W);
         *y = bound(r.x.dx, SCREEN_H);
         if (hidden == 0)
             soft_track(*x, *y);

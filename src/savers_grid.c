@@ -33,7 +33,7 @@ static void maze_block(int bx, int by)
 void maze_start(void)
 {
     sv_clear();
-    sl_maze_start(&maze, maze_blocks, MAZE_CW, MAZE_CH);
+    sl_maze_start(&maze, maze_blocks, SCREEN_W == 320 ? 9 : MAZE_CW, MAZE_CH);
     gfx_fill(MAZE_X, MAZE_Y, maze.bw * 16, maze.bh * 7, sv_col(1));
     maze_block(1, 1);
     maze_pause = 0;
@@ -69,7 +69,7 @@ void maze_step(void)
  * planes at once through its latches). When it's all gone, the desktop comes back and melts
  * again. */
 
-static unsigned char melt_top[SCREEN_W / 8];
+static unsigned char melt_top[SCREEN_MAX_W / 8];
 static int melt_done;
 static unsigned long melt_pause;
 
@@ -116,11 +116,11 @@ void melt_step(void)
  * pattern never is (window frames, text, icons), so the windows turn into the first
  * generation. When it settles, or after 1,500 generations, it starts again from random. */
 
-#define LIFE_W 80
+#define LIFE_W (SCREEN_W / 8)
 #define LIFE_H 50
 #define LIFE_N (LIFE_W * LIFE_H)
 
-static unsigned char life_a[LIFE_N], life_b[LIFE_N];
+static unsigned char life_a[(SCREEN_MAX_W / 8) * LIFE_H], life_b[(SCREEN_MAX_W / 8) * LIFE_H];
 static unsigned char *life_cur, *life_next;
 static int life_gen, life_quiet;
 
