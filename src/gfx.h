@@ -1,8 +1,7 @@
 /* Drawing. A Driver knows one video mode's memory layout; everything above it calls only
  * the gfx_ functions, which clip to the current clip rectangle and then call the driver.
  *
- * Both drivers so far are 640x200, so the layout is shared: Paper (CGA mode 06h, 1 bit a
- * pixel) and Ink (EGA mode 0Eh, 16 colours in four planes). */
+ * The 320- and 640-pixel drivers share the same drawing interface. */
 #ifndef GFX_H
 #define GFX_H
 
@@ -10,7 +9,9 @@
 #include <stdio.h>
 #include "rect.h"
 
-#define SCREEN_W 640
+#define SCREEN_MAX_W 640
+extern int gfx_width;
+#define SCREEN_W gfx_width
 #define SCREEN_H 200
 
 typedef struct Driver {
@@ -52,13 +53,26 @@ typedef struct Driver {
     /* Copy h rows of the byte-aligned columns x..x+w-1 from y to to_y (the two may overlap:
      * scrolling a list moves what's already drawn). */
     void (*copy_rows)(int x, int y, int w, int h, int to_y);
-    /* Drawing changes the card's registers (the EGA's graphics controller), so the mouse
-     * driver mustn't draw the pointer meanwhile, anywhere: see mouse_hide_in. */
+    /* Hide the cursor globally during drawing: EGA changes controller registers,
+     * and the Tandy software cursor restores saved plane bytes. */
     int uses_registers;
 } Driver;
 
 extern const Driver drv_cga;
 extern const Driver drv_ega;
+extern const Driver drv_tandy;
+extern const Driver drv_tandy16;
+int tandy_detect(void);
+extern const Driver drv_tandy2;
+extern const Driver drv_pcjr;
+int pcjr_detect(void);
+int pcjr_page_safe(void);
+int pcjr_video_active(void);
+void pcjr_leave_video(void);
+int tandy_video2_detect(void);
+int tandy_video2_active(void);
+void tandy_leave_video2(void);
+int tandy_reserve(int video2);
 /* Set by main: an EGA or VGA is fitted (so Paper's ink and blanking go through it). */
 extern int gfx_has_ega;
 

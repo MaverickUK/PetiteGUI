@@ -2,6 +2,7 @@
 # Run PetiteGUI in DOSBox-X, to try it by hand.
 #
 #   tools/run.sh          Paper on an emulated CGA
+#   tools/run.sh tandy    Ink on a 640 KB emulated Tandy
 #   tools/run.sh ink      Ink on an emulated EGA (Options switches between the two)
 #
 # C: holds PETITE.EXE, a PETITE.CFG pointing at C:\GAMES, and the sample games from
@@ -15,10 +16,14 @@ cd "$(dirname "$0")/.."
 hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 
 look=${1:-paper}
+mem=""
+ems=true
 case $look in
     paper) machine=cga; cycles="fixed 300"; cpu=8086 ;;
     ink) machine=ega; cycles="fixed 3000"; cpu=286 ;;
-    *) echo "usage: tools/run.sh [paper|ink]" >&2; exit 1 ;;
+    tandy) machine=tandy; cycles="fixed 450"; cpu=8086_prefetch; ems=false
+           mem=$'memsize=0\nmemsizekb=640' ;;
+    *) echo "usage: tools/run.sh [paper|ink|tandy]" >&2; exit 1 ;;
 esac
 [ -f build/PETITE.EXE ] || ${MAKE:-make}
 WATCOM=${WATCOM:-$HOME/opt/openwatcom}
@@ -41,6 +46,7 @@ echo "C: is $work"
 cat > "$work/run.conf" <<EOF
 [dosbox]
 machine=$machine
+$mem
 quit warning=false
 [cpu]
 cputype=${CPUTYPE:-$cpu}
@@ -49,7 +55,7 @@ cycles=${CYCLES:-$cycles}
 [render]
 aspect=true
 [dos]
-ems=true
+ems=$ems
 [autoexec]
 mount c "$(hostpath "$work")"
 mount d "$(hostpath "$work/D")"

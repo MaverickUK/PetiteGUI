@@ -28,7 +28,7 @@ export INCLUDE := $(WATCOM)/h
 # warnings; -zq: quiet.
 CFLAGS = -bt=dos -mm -0 -ox -w4 -zq
 
-SRC = main.c draw.c gfx.c drv_cga.c drv_ega.c mouse.c keyboard.c theme.c rect.c util.c gminfo.c games.c launch.c swap.c files.c edit.c textbuf.c saverlib.c saver.c savers_fx.c savers_grid.c savers_info.c gamecols.c field.c drives.c fileops.c
+SRC = main.c draw.c gfx.c drv_cga.c drv_ega.c drv_tandy.c mouse.c keyboard.c theme.c rect.c util.c gminfo.c games.c launch.c swap.c files.c edit.c textbuf.c saverlib.c saver.c savers_fx.c savers_grid.c savers_info.c gamecols.c field.c drives.c fileops.c
 # swapcore must come first: it has to be the first code in memory, so that everything after
 # it can be swapped out while a game runs (see src/swapcore.asm).
 # drawasm (the text loop in assembly) comes after the C: anywhere but first is fine.
@@ -57,10 +57,16 @@ test:
 shots: build/PETITE.EXE
 	tools/shot.sh
 
+tandytest: build/PETITE.EXE
+	tools/tandytest.sh
+
+pcjrtest: build/PETITE.EXE
+	tools/pcjrtest.sh
+
 dostest: build/PETITE.EXE
 	tools/dostest.sh
 
 clean:
 	rm -rf build
 
-.PHONY: test shots dostest clean
+.PHONY: test shots dostest tandytest pcjrtest clean

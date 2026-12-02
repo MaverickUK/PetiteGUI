@@ -79,6 +79,8 @@ static int isqrt(long v)
     return (int)r;
 }
 
+static int imin(int a, int b) { return a < b ? a : b; }
+
 static int imax(int a, int b)
 {
     return a > b ? a : b;
@@ -134,7 +136,7 @@ void draw_clock(void)
 
 void draw_menubar(void)
 {
-    int i, w;
+    int i, w, gap = SCREEN_W == 320 ? 4 : 8;
     Menu *m;
 
     gfx_fill(0, 0, SCREEN_W, MENU_H, T->menu_bg);
@@ -143,7 +145,7 @@ void draw_menubar(void)
         m = &A.menu[i];
         w = gfx_text_w(m->title);
         if (i == A.open_menu)
-            gfx_fill(m->x - 8, 0, w + 16, MENU_H, T->sel);
+            gfx_fill(m->x - gap, 0, w + 2 * gap, MENU_H, T->sel);
         gfx_text(m->x, 2, m->title, i == A.open_menu ? T->sel_text : T->menu_text, 0);
     }
     draw_clock();
@@ -151,13 +153,13 @@ void draw_menubar(void)
 
 int menu_title_at(int x, int y)
 {
-    int i, w;
+    int i, w, gap = SCREEN_W == 320 ? 4 : 8;
 
     if (y < 0 || y >= MENU_H)
         return -1;
     for (i = 0; i < NUM_MENUS; i++) {
         w = gfx_text_w(A.menu[i].title);
-        if (x >= A.menu[i].x - 8 && x < A.menu[i].x + w + 8)
+        if (x >= A.menu[i].x - gap && x < A.menu[i].x + w + gap)
             return i;
     }
     return -1;
@@ -199,7 +201,7 @@ static Rect menu_box(int mi)
     }
     w = SNAP8_UP(text_left(m) + name_w + (key_w ? 24 + key_w : 0) + 8);
     if (m->y == 0) /* under its title on the menu bar */
-        return rect_make(SNAP8(m->x - 8), MENU_H, w, h);
+        return rect_make(imax(0, imin(SNAP8(m->x - 8), SCREEN_W - w - SHADOW_X)), MENU_H, w, h);
     /* the right-click menu: at the pointer, kept on the screen */
     return rect_make(imax(0, m->x + w + SHADOW_X > SCREEN_W ? SCREEN_W - w - SHADOW_X : m->x),
                      imax(MENU_H + 1, m->y + h + SHADOW_Y > SCREEN_H ? SCREEN_H - h - SHADOW_Y : m->y), w, h);
@@ -587,7 +589,8 @@ static void draw_editor(const Win *w, const WinParts *p, int active)
             strcpy(buf, "Not saved");
         else
             fmt_thousands((long)len, buf), strcat(buf, " characters");
-        gfx_text(p->info.x + p->info.w - 8 - gfx_text_w(buf), p->info.y + 1, buf, T->text, 0);
+        if (SCREEN_W > 320 || E.modified || p->info.w > 240)
+            gfx_text(p->info.x + p->info.w - 8 - gfx_text_w(buf), p->info.y + 1, buf, T->text, 0);
         hline(p->info.x, p->info.y + ROW_H + 1, p->info.w, T->frame);
     }
     if (touches(p->scroll.x, p->scroll.y, p->scroll.w, p->scroll.h)) {
@@ -937,7 +940,44 @@ static void draw_logo(int x, int y)
 
 /* The alert's icon: the "!" sign, or the logo. */
 static int alert_icon_w(const Alert *a) { return a->logo ? LOGO_W : ALERT_ICON_W; }
-static int alert_body_h(const Alert *a) { return imax(a->logo ? LOGO_H : ALERT_ICON_H, 2 * ROW_H); }
+/* Keep modal messages and buttons wholly visible in the 40-column desktop. */
+static int alert_cols(const Alert *a)
+{
+    return (SCREEN_W - 16 - ALERT_PAD * 2 - alert_icon_w(a) - 12) / 8;
+}
+
+static int wrap_part(const char *s, int cols)
+{
+    int n = (int)strlen(s), cut = cols;
+    if (n <= cols)
+        return n;
+    while (cut > 0 && s[cut] != ' ')
+        cut--;
+    return cut ? cut : cols;
+}
+
+static int alert_rows(const Alert *a, int cols)
+{
+    const char *lines[2];
+    int i, n = 0;
+    lines[0] = a->line1;
+    lines[1] = a->line2;
+    for (i = 0; i < 2; i++) {
+        const char *s = lines[i];
+        do {
+            n++;
+            s += wrap_part(s, cols);
+            while (*s == ' ')
+                s++;
+        } while (*s);
+    }
+    return n;
+}
+
+static int alert_body_h(const Alert *a)
+{
+    return imax(a->logo ? LOGO_H : ALERT_ICON_H, alert_rows(a, alert_cols(a)) * ROW_H);
+}
 
 void alert_layout(void)
 {
@@ -949,6 +989,7 @@ void alert_layout(void)
         bw = imax(bw, gfx_text_w(a->button[i]) + 16);
     w = SNAP8_UP(ALERT_PAD * 2 + alert_icon_w(a) + 12 + line_w);
     w = imax(w, SNAP8_UP(ALERT_PAD * 2 + a->nbuttons * bw + (a->nbuttons - 1) * 16));
+    w = imin(w, SCREEN_W - 16);
     h = 8 + 8 * 3 + body + BUTTON_H;
     x = SNAP8((SCREEN_W - w) / 2);
     y = (SCREEN_H - h) / 2 + 6;
@@ -1011,6 +1052,9 @@ void draw_alert(void)
     const Alert *a = &A.alert;
     const Rect *r = &a->r;
     int body = alert_body_h(a), cy = r->y + 3 + 8, ax = r->x + ALERT_PAD, tx, ly, i;
+    int cols = alert_cols(a), n;
+    const char *line;
+    char part[40];
 
     dialog_frame(r);
     if (a->logo)
@@ -1019,9 +1063,20 @@ void draw_alert(void)
         dialog_icon(ax, cy, "!");
 
     tx = ax + alert_icon_w(a) + 12;
-    ly = cy + (body - 2 * ROW_H) / 2 + 1;
-    gfx_text(tx, ly, a->line1, T->text, 0);
-    gfx_text(tx, ly + ROW_H, a->line2, T->text, 0);
+    ly = cy + (body - alert_rows(a, cols) * ROW_H) / 2 + 1;
+    for (i = 0; i < 2; i++) {
+        line = i ? a->line2 : a->line1;
+        do {
+            n = wrap_part(line, cols);
+            memcpy(part, line, n);
+            part[n] = 0;
+            gfx_text(tx, ly, part, T->text, 0);
+            ly += ROW_H;
+            line += n;
+            while (*line == ' ')
+                line++;
+        } while (*line);
+    }
     for (i = 0; i < a->nbuttons; i++)
         button(&a->b[i], a->button[i], i == a->nbuttons - 1);
 }
@@ -1043,14 +1098,15 @@ int alert_button_at(int x, int y)
 void input_layout(void)
 {
     Input *in = &A.input;
-    int w = SNAP8_UP(ALERT_PAD * 2 + (INPUT_CHARS + 1) * 8), h = 8 + 8 + 10 + 4 + ROW_H + 4 + 8 + BUTTON_H + 8;
+    int cols = SCREEN_W == 320 ? 34 : INPUT_CHARS;
+    int w = SNAP8_UP(ALERT_PAD * 2 + (cols + 1) * 8), h = 8 + 8 + 10 + 4 + ROW_H + 4 + 8 + BUTTON_H + 8;
     int x = SNAP8((SCREEN_W - w) / 2), y = (SCREEN_H - h) / 2, bw = gfx_text_w("Cancel") + 16;
 
     in->r = rect_make(x, y, w, h);
-    in->f = rect_make(x + ALERT_PAD, y + 3 + 8 + 12, (INPUT_CHARS + 1) * 8, ROW_H + 4);
+    in->f = rect_make(x + ALERT_PAD, y + 3 + 8 + 12, (cols + 1) * 8, ROW_H + 4);
     in->b[1] = rect_make(x + w - ALERT_PAD - bw, in->f.y + in->f.h + 8, bw, BUTTON_H);
     in->b[0] = rect_make(in->b[1].x - 16 - bw, in->b[1].y, bw, BUTTON_H);
-    in->field.width = INPUT_CHARS;
+    in->field.width = cols;
 }
 
 void draw_input_field(void)
@@ -1060,8 +1116,8 @@ void draw_input_field(void)
     char shown[INPUT_CHARS + 2];
     int n = f->len - f->scroll, cx;
 
-    if (n > INPUT_CHARS)
-        n = INPUT_CHARS;
+    if (n > f->width)
+        n = f->width;
     if (n < 0)
         n = 0;
     memcpy(shown, f->text + f->scroll, (size_t)n);
@@ -1079,7 +1135,14 @@ void draw_input(void)
     const Rect *r = &in->r;
 
     dialog_frame(r);
-    gfx_text(in->f.x, r->y + 3 + 8, in->prompt, T->text, 0);
+    if (SCREEN_W == 320) {
+        char prompt[35];
+        strncpy(prompt, in->prompt, sizeof prompt - 1);
+        prompt[sizeof prompt - 1] = 0;
+        gfx_text(in->f.x, r->y + 3 + 8, prompt, T->text, 0);
+    } else {
+        gfx_text(in->f.x, r->y + 3 + 8, in->prompt, T->text, 0);
+    }
     draw_input_field();
     button(&in->b[0], "Cancel", 0);
     button(&in->b[1], "OK", 1);
@@ -1100,12 +1163,14 @@ void info_layout(void)
     int checks_w = 2 * (CHECK_W + 8) + gfx_text_w(CHECK_LABEL[0]) + gfx_text_w(CHECK_LABEL[1]) + 24;
     int bw = gfx_text_w("Cancel") + 16, w, h, x, y, tx, cy, k;
 
-    w = SNAP8_UP(ALERT_PAD * 2 + ALERT_ICON_W + 12 + imax(text_w, checks_w));
+    w = imin(SCREEN_W - 8, SNAP8_UP(ALERT_PAD * 2 + ALERT_ICON_W + 12 + imax(text_w, checks_w)));
     h = 3 + 8 + 4 * ROW_H + 6 + ROW_H + 8 + BUTTON_H + 8;
     x = SNAP8((SCREEN_W - w) / 2);
     y = (SCREEN_H - h) / 2 + 6;
     in->r = rect_make(x, y, w, h);
     tx = x + ALERT_PAD + ALERT_ICON_W + 12;
+    if (SCREEN_W == 320)
+        tx = x + ALERT_PAD;
     cy = y + 3 + 8 + 4 * ROW_H + 6;
     for (k = 0; k < 2; k++) { /* the box and its label: a click on either */
         in->check[k] = rect_make(tx, cy - 1, CHECK_W + 8 + gfx_text_w(CHECK_LABEL[k]), ROW_H);

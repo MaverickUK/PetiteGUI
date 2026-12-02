@@ -2,6 +2,31 @@
 
 All notable changes, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [SemVer](https://semver.org/).
 
+## [0.16.0] - 2026-12-02
+
+### Added
+
+- Native IBM PCjr 320×200 in 16 colors. Checks the DOS reservation and the BIOS-selected page before drawing, and does not expose Tandy-only modes.
+
+## [0.15.0] - 2026-12-02
+
+### Added
+
+- Native 640×200 in 16 colors on a recognized SL/2 with Video II. The EX/HX retain only their two native modes; forcing Video II there is refused before changing the video mode.
+
+## [0.14.0] - 2026-12-02
+
+### Added
+
+- Native Tandy 320×200 in 16 colors, with a compact desktop, as the default Tandy mode.
+- F9 or Options switches between the two native Tandy resolutions without losing the open windows, selections or unsaved text. `/TANDY640` starts at 640×200.
+
+## [0.13.0] - 2026-12-02
+
+### Added
+
+- Native Tandy 1000 Ink at 640×200 in four colours. DOS video RAM is reserved before entering mode 0Ah, and the cursor is drawn in software while continuing to use the DOS mouse driver for input.
+
 ## [0.12.1] - 2026-11-29
 
 ### Fixed
@@ -264,6 +289,10 @@ The basics, in two looks.
 - `tools/check-changelog.sh`, run by CI on every push and pull request: the version is SemVer, this changelog has a dated section for it, and a change to what's built bumps the version and adds to the changelog.
 - Badges in the README: build, release, latest version, SemVer, changelog, licence.
 
+[0.16.0]: https://github.com/astrobleem/PetiteGUI/compare/4dbe6e7...main
+[0.15.0]: https://github.com/astrobleem/PetiteGUI/commit/4dbe6e77af168b501027cc1c4aba41e5df06b780
+[0.14.0]: https://github.com/astrobleem/PetiteGUI/commit/40f54e337dbd51b3f8702cd5cc0598205758b18f
+[0.13.0]: https://github.com/astrobleem/PetiteGUI/commit/e09b0310b59ff97329669fe02624a7a1b3fd925e
 [0.12.1]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.1
 [0.12.0]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.0
 [0.11.3]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.3

@@ -11,19 +11,29 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence: GPL-3.0"></a>
 </p>
 
-A small mouse based desktop for CGA and EGA PCs designed for simple file management tasks (Copy, move, rename, delete, edit text, run) along with integrated games listing support from [GameMinder](https://github.com/MaverickUK/GameMinder)
+A small mouse based desktop for CGA, EGA and Tandy PCs designed for simple file management tasks (Copy, move, rename, delete, edit text, run) along with integrated games listing support from [GameMinder](https://github.com/MaverickUK/GameMinder)
 
 <img src="docs/img/ink6.png" alt="Ink: the right-click menu on a file in the C: window" width="400"> <img src="docs/img/ink5.png" alt="Ink: the text editor with a !GM_INFO.TXT open" width="400">
 <img src="docs/img/paper1.png" alt="Paper: the File menu open, in black and white" width="400"> <img src="docs/img/ink3.png" alt="Ink: the Games window listing four games with their years" width="400">
 
-**Status:** 0.11.2: the basics, real folders, a text editor, GameMinder's games and screensavers. It runs in DOSBox-X on an emulated CGA and EGA; it hasn't been tried on a real PC yet.
-
-## CGA, EGA and VGA support
+## Display support
 
 | Look | Mode | Colours | Runs on |
 |---|---|---|---|
-| **Paper** | CGA 06h, 640×200 | Black and white, with dithered greys | Any CGA, EGA or VGA |
-| **Ink** | EGA 0Eh, 640×200 | 16 | Any EGA (64 KB is enough) or VGA |
+| **Paper** | CGA 06h, 640×200 | Black and white, with dithered greys | CGA, Tandy, EGA or VGA |
+| **Ink** | EGA 0Eh, 640×200 | 16 | EGA or VGA |
+| **Ink (Tandy)** | Tandy 09h, 320×200 | 16 | Tandy 1000 with the standard 640 KB / 624 KB BIOS layout |
+| **Wide Ink (Tandy)** | Tandy 0Ah, 640×200 | Four | Same |
+| **Wide Ink (Video II)** | 640×200 | 16 | Tandy 1000 SL/2 with recognized BIOS and reserved video RAM |
+| **Ink (PCjr)** | PCjr 09h, 320×200 | 16 | IBM PCjr with expanded RAM and a DOS-reserved video page |
+
+Run `PETITE` from DOS text mode. On a compatible Tandy it starts in 320×200 with 16 colors and a compact desktop. Press **F9** or choose the resolution under **Options** (**Opt** at 320×200) to switch to 640×200 and back without closing windows or losing edits. Use `/TANDY` to require 16-color mode, `/TANDY640` to start wide, or `/CGA` for monochrome Paper.
+
+On a recognized SL/2, PetiteGUI can instead start at **640×200 in 16 colors** with Video II. F9 switches between that mode and 320×200. `/TGA2` requires Video II; it is rejected on the EX/HX without setting a video mode. The EX/HX menus and shortcut never offer Video II. Other Tandy models are not assumed to have the same BIOS or memory map.
+
+Load a DOS mouse driver such as CuteMouse first. PetiteGUI checks that the shared video memory is safe before changing modes. Start from a fresh DOS boot: a resident program occupying the top of memory (including Windows XT's `RESERVE.COM`) or linked DOS UMBs can prevent native mode. Tested in DOSBox-X's 8088-class Tandy configuration and on 86Box's SL/2, not yet on physical hardware.
+
+On an expanded IBM PCjr, `PETITE` selects the native 320×200 desktop, or use `PETITE /PCJR` to require it. A memory expansion driver must keep the internal video page (18000h–1FFFFh) out of the DOS allocator. If the page is not protected, PetiteGUI refuses native mode before setting video. It does not offer Tandy or Video II modes on a PCjr. PCjr graphics are emulator-tested, not hardware-tested.
 
 ## What it does
 
@@ -37,7 +47,7 @@ A small mouse based desktop for CGA and EGA PCs designed for simple file managem
 - **Each file's date**, and sorting by name, size or date (the View menu). **Info** (Ctrl+I) shows a file's size, date and attributes, and switches read-only and hidden; hidden files show dimmed.
 - **Nine screensavers** (the **Saver** menu): colour cycling, blank, a starfield, lines, a maze that builds and solves itself, the desktop melting, Life grown from the desktop, a showcase of your GameMinder games, and a clock.
 - **Colour schemes** for Ink, in the Options menu: Classic, Slate, Ocean, Forest, Plum, Midnight, Rust and Teal. Each sets the desktop and the colour of title bars and selections, and PetiteGUI remembers the choice.
-- **The pointer**, drawn by the DOS mouse driver, as a squat arrow to suit the tall pixels.
+- **The pointer**, drawn as a squat arrow to suit the tall pixels.
 - **Your games**, from GameMinder's metadata: see below.
 
 ## Games, with GameMinder
@@ -77,7 +87,7 @@ After a few idle minutes (the **Saver** menu: 1, 5 or 15; 5 to start with) the c
 
 1. Install [Open Watcom v2](https://github.com/open-watcom/open-watcom-v2/releases) (unpack `ow-snapshot.tar.xz` to `~/opt/openwatcom`) and [DOSBox-X](https://dosbox-x.com).
 2. `make` builds `build/PETITE.EXE`.
-3. `tools/run.sh` runs it on an emulated CGA, at roughly an IBM PC/XT's speed; `tools/run.sh ink` on an EGA.
+3. `tools/run.sh` runs it on an emulated CGA, at roughly an IBM PC/XT's speed; `tools/run.sh ink` on an EGA; `tools/run.sh tandy` on a Tandy.
 4. On a real PC: copy `PETITE.EXE` over, load a mouse driver (`MOUSE.COM` or `CTMOUSE`), run `PETITE` (`/CGA` or `/EGA` to choose the look).
 
 Keys: Enter opens (a folder, a text file, a program, a game), Ctrl+R runs a command, Ctrl+D opens a DOS prompt, Backspace goes up a folder, Ctrl+E opens as text, Ctrl+N a new text file, Ctrl+S saves, Ctrl+G games, Ctrl+I info, F2 rename, F5 copy, F6 move, F7 new folder, Del or F8 delete, Ctrl+W close, ↑ ↓ select (with Shift, several), Page Up and Page Down a windowful, Home and End the first and last, Ctrl+A select all, Esc closes a menu or alert, Ctrl+Q quits. In the editor, the keys edit the text (Shift with the arrows, Home, End, Page Up and Page Down selects), apart from the Ctrl keys above and Ctrl+X cut, Ctrl+C copy, Ctrl+V paste, Ctrl+A select all, Ctrl+F find and F3 find next.

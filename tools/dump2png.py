@@ -4,8 +4,10 @@
     dump2png.py PAPER0.BIN paper0.png [--native]
 
 16,384 bytes is CGA mode 06h (even rows at 0, odd rows at 0x2000, 1 bit a pixel);
-64,000 is EGA mode 0Eh (four planes of 16,000 bytes, plane 0 first). The PNG is 640x480,
-each of the 200 rows stretched 2.4 times, unless --native asks for 640x200.
+32,768 is Tandy mode 0Ah (four banks, two interleaved plane bytes per 8 pixels);
+32,769 with a mode byte 09h is packed 320x200 Tandy;
+64,001 with tag 12h is linear packed Video II;
+64,000 is EGA mode 0Eh (four planes of 16,000 bytes, plane 0 first). The PNG is scaled to 640x480 for a 4:3 preview unless --native is used.
 Standard library only.
 """
 import struct
@@ -29,6 +31,24 @@ def decode(data):
             base = (0x2000 if y & 1 else 0) + (y >> 1) * 80
             rows.append([(data[base + (x >> 3)] >> (7 - (x & 7))) & 1 for x in range(W)])
         return rows, [CGA16[0], CGA16[15]]
+    if len(data) == 0x8001 and data[-1] == 9:
+        for y in range(H):
+            base = (y & 3) * 0x2000 + (y >> 2) * 160
+            rows.append([v for p in data[base:base+160] for v in (p >> 4, p & 15)])
+        return rows, CGA16
+    if len(data) == 0x8000:
+        for y in range(H):
+            base = (y & 3) * 0x2000 + (y >> 2) * 160
+            row = []
+            for x in range(W):
+                off, bit = base + 2 * (x >> 3), 7 - (x & 7)
+                row.append(((data[off] >> bit) & 1) | (((data[off+1] >> bit) & 1) << 1))
+            rows.append(row)
+        return rows, [CGA16[i] for i in (0, 1, 3, 15)]
+    if len(data) == 64001 and data[-1] == 0x12:
+        for y in range(H):
+            rows.append([v for p in data[y*320:y*320+320] for v in (p >> 4, p & 15)])
+        return rows, CGA16
     if len(data) == 64000:
         for y in range(H):
             row = []
@@ -44,19 +64,21 @@ def decode(data):
 
 
 def write_png(path, rows, palette, height):
+    width = len(rows[0]) if height == H else W
+    scale = width // len(rows[0])
     raw = bytearray()
     for y in range(height):
         src = rows[y * H // height]
         raw.append(0)
         for c in src:
-            raw.extend(palette[c])
+            raw.extend(bytes(palette[c]) * scale)
 
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
 
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n")
-        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", W, height, 8, 2, 0, 0, 0)))
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
         f.write(chunk(b"IDAT", zlib.compress(bytes(raw), 9)))
         f.write(chunk(b"IEND", b""))
 
