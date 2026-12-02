@@ -4,6 +4,7 @@
     dump2png.py PAPER0.BIN paper0.png [--native]
 
 16,384 bytes is CGA mode 06h (even rows at 0, odd rows at 0x2000, 1 bit a pixel);
+32,768 is Tandy mode 0Ah (four banks, two interleaved plane bytes per 8 pixels);
 64,000 is EGA mode 0Eh (four planes of 16,000 bytes, plane 0 first). The PNG is 640x480,
 each of the 200 rows stretched 2.4 times, unless --native asks for 640x200.
 Standard library only.
@@ -29,6 +30,15 @@ def decode(data):
             base = (0x2000 if y & 1 else 0) + (y >> 1) * 80
             rows.append([(data[base + (x >> 3)] >> (7 - (x & 7))) & 1 for x in range(W)])
         return rows, [CGA16[0], CGA16[15]]
+    if len(data) == 0x8000:
+        for y in range(H):
+            base = (y & 3) * 0x2000 + (y >> 2) * 160
+            row = []
+            for x in range(W):
+                off, bit = base + 2 * (x >> 3), 7 - (x & 7)
+                row.append(((data[off] >> bit) & 1) | (((data[off+1] >> bit) & 1) << 1))
+            rows.append(row)
+        return rows, [CGA16[i] for i in (0, 1, 3, 15)]
     if len(data) == 64000:
         for y in range(H):
             row = []

@@ -67,7 +67,7 @@ void sv_wait_frame(void)
 
 int sv_colour(void)
 {
-    return gfx_driver() == &drv_ega;
+    return gfx_driver() != &drv_cga;
 }
 
 uint8_t sv_col(uint8_t c)

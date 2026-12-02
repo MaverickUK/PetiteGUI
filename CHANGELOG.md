@@ -2,6 +2,12 @@
 
 All notable changes, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [SemVer](https://semver.org/).
 
+## [0.13.0] - 2026-12-02
+
+### Added
+
+- Native Tandy 1000 Ink at 640×200 in four colours. DOS video RAM is reserved before entering mode 0Ah, and the cursor is drawn in software while continuing to use the DOS mouse driver for input.
+
 ## [0.12.1] - 2026-11-29
 
 ### Fixed
@@ -264,6 +270,7 @@ The basics, in two looks.
 - `tools/check-changelog.sh`, run by CI on every push and pull request: the version is SemVer, this changelog has a dated section for it, and a change to what's built bumps the version and adds to the changelog.
 - Badges in the README: build, release, latest version, SemVer, changelog, licence.
 
+[0.13.0]: https://github.com/astrobleem/PetiteGUI/compare/db3b9d4...main
 [0.12.1]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.1
 [0.12.0]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.0
 [0.11.3]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.11.3

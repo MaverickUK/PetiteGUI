@@ -255,6 +255,8 @@ static char first_drive(void)
     return A.icon[0].drive ? A.icon[0].drive : 'C';
 }
 
+static int has_tandy;
+
 static void app_init(void)
 {
     Win *c = &A.win[1], *g = &A.win[GAMES_WIN], *e = &A.win[EDIT_WIN];
@@ -393,7 +395,7 @@ static void update_menus(void)
     view_items[1].flags = (uint8_t)(A.sort_by == SORT_SIZE ? MI_CHECK : 0);
     view_items[2].flags = (uint8_t)(A.sort_by == SORT_DATE ? MI_CHECK : 0);
     options_items[0].flags = (uint8_t)(A.theme == &theme_paper ? MI_CHECK : 0);
-    options_items[1].flags = (uint8_t)(!A.has_ega ? MI_OFF : (A.theme == &theme_ink ? MI_CHECK : 0));
+    options_items[1].flags = (uint8_t)(!(A.has_ega || has_tandy) ? MI_OFF : (A.theme == &theme_ink ? MI_CHECK : 0));
     for (k = 0; k < INK_SCHEMES; k++) /* Ink's colours: no use in Paper */
         options_items[OPTIONS_FIRST_SCHEME + k].flags =
             (uint8_t)(A.theme != &theme_ink ? MI_OFF : (k == S.ink_scheme ? MI_CHECK : 0));
@@ -2893,8 +2895,8 @@ static void run(int cmd)
         switch_theme(&drv_cga, &theme_paper);
         break;
     case CMD_INK:
-        if (A.has_ega)
-            switch_theme(&drv_ega, &theme_ink);
+        if (has_tandy || A.has_ega)
+            switch_theme(has_tandy ? &drv_tandy : &drv_ega, &theme_ink);
         break;
     }
 }
@@ -3425,6 +3427,15 @@ static int shot(int scene, const char *path)
         int86(0x33, &r, &r);
         mouse_show();
         dump_screen("C:\\OUT\\PTRSHOWN.BIN");
+        if (gfx_driver() == &drv_tandy) {
+            int x, y, buttons;
+            r.x.ax = 4;
+            r.x.cx = SCREEN_W - 2;
+            r.x.dx = SCREEN_H - 1;
+            int86(0x33, &r, &r);
+            mouse_read(&x, &y, &buttons);
+            dump_screen("C:\\OUT\\PTREDGE.BIN");
+        }
         mouse_hide_in(&away);
         dump_screen("C:\\OUT\\PTRAWAY.BIN");
         mouse_show();
@@ -3648,6 +3659,8 @@ int main(int argc, char **argv)
             force = 1;
         else if (stricmp(argv[i], "/EGA") == 0)
             force = 2;
+        else if (stricmp(argv[i], "/TANDY") == 0)
+            force = 3;
         else if (strnicmp(argv[i], "/SHOT=", 6) == 0)
             scene = atoi(argv[i] + 6);
         else if (strnicmp(argv[i], "/DUMP=", 6) == 0)
@@ -3671,7 +3684,7 @@ int main(int argc, char **argv)
         else if (stricmp(argv[i], "/BENCH") == 0)
             bench = 1;
         else {
-            printf("PetiteGUI %s\nUsage: PETITE [/CGA | /EGA] [/SCAN] [/LIST] [/RUN=name] [/MEM] [/SET=key:value]\n",
+            printf("PetiteGUI %s\nUsage: PETITE [/CGA | /EGA | /TANDY] [/SCAN] [/LIST] [/RUN=name] [/MEM] [/SET=key:value]\n",
                    PETITE_VERSION);
             return 1;
         }
@@ -3718,14 +3731,27 @@ int main(int argc, char **argv)
         printf("Ink needs an EGA or VGA card.\n");
         return 1;
     }
+    if (force == 3 || (!force && !A.has_ega && tandy_detect())) {
+        has_tandy = !A.has_ega && tandy_detect() &&
+                    (old_mode == 2 || old_mode == 3) && tandy_reserve();
+        if (force == 3 && !has_tandy) {
+            printf("Tandy mode needs a Tandy 1000 with 32 KB of safe video memory.\n");
+            return 1;
+        }
+    }
     draw_init();
     gfx_has_ega = A.has_ega;
-    if (force == 1 || (!force && !A.has_ega)) {
+    if (force == 1 || (!force && !A.has_ega && !has_tandy)) {
         A.theme = &theme_paper;
         gfx_start(&drv_cga);
     } else {
         A.theme = &theme_ink;
-        gfx_start(&drv_ega);
+        gfx_start(has_tandy ? &drv_tandy : &drv_ega);
+    }
+    if (has_tandy && video_mode() != 0x0A) {
+        set_video_mode(old_mode);
+        printf("The BIOS refused Tandy mode 0Ah. Try /CGA.\n");
+        return 1;
     }
 
     if (saver != SAVER_UNKNOWN) { /* run a saver for some steps, then dump the screen (tests) */
