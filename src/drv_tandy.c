@@ -343,6 +343,57 @@ const Driver drv_tandy = {
     tga_text, tga_copy_rows, 1
 };
 
+/* IBM PCjr uses a different CPU aperture and is never detected as Tandy. */
+int pcjr_detect(void)
+{
+    return *(const uint8_t __far *)MK_FP(0xFFFF, 0x000E) == 0xFD;
+}
+
+int pcjr_page_safe(void)
+{
+    union REGS r;
+    struct SREGS regs;
+    unsigned m, covered = 0;
+    unsigned long start, end;
+    const uint8_t __far *block;
+
+    if (!pcjr_detect() || _osmajor < 3)
+        return 0;
+    segread(&regs);
+    r.h.ah = 0x52;
+    int86x(0x21, &r, &r, &regs);
+    if (r.x.bx < 2)
+        return 0;
+    m = *(const unsigned __far *)MK_FP(regs.es, r.x.bx - 2);
+    for (;;) {
+        if (m < 0x50 || m >= 0xA000)
+            return 0;
+        block = (const uint8_t __far *)MK_FP(m, 0);
+        start = (unsigned long)m + 1;
+        end = start + *(const unsigned __far *)MK_FP(m, 3);
+        if (end > 0xA000 || (*block != 'M' && *block != 'Z'))
+            return 0;
+        if (start <= 0x1800 && end >= 0x2000 &&
+            *(const unsigned __far *)MK_FP(m, 1) == 8)
+            covered = 1;
+        if (*block == 'Z')
+            return covered || end <= 0x1800;
+        m = (unsigned)end;
+    }
+}
+
+static int jr_active;
+
+void pcjr_leave_video(void)
+{
+    jr_active = 0;
+}
+
+int pcjr_video_active(void)
+{
+    return jr_active;
+}
+
 static int v2_active;
 
 int tandy_video2_active(void)
@@ -369,6 +420,8 @@ static uint8_t __far *packed_row(unsigned y)
 {
     if (v2_active)
         return (uint8_t __far *)MK_FP(0xA000, y * 320u);
+    if (jr_active)
+        return (uint8_t __far *)MK_FP(0x1800, (y & 3u) * 0x2000u + (y >> 2) * 160u);
     return ROW(y);
 }
 
@@ -639,6 +692,60 @@ static void t16_text(int x, int y, const uint8_t __far *font, const char *s, int
                 t16_span(x + 8 * i, y + r, bits, 8, c);
         }
 }
+
+static void jr_init(void)
+{
+    union REGS r;
+    uint8_t map[16];
+    int i;
+
+    jr_active = 0;
+    if (!pcjr_page_safe())
+        return;
+    /* Suppress the BIOS clear until its selected page has been checked. */
+    r.x.ax = 0x0089;
+    int86(0x10, &r, &r);
+    r.x.ax = 0x0F00;
+    int86(0x10, &r, &r);
+    if ((r.h.al & 0x7F) != 9 ||
+        (*(const uint8_t __far *)MK_FP(0x40, 0x8A) & 7) != 6)
+        return;
+    jr_active = 1;
+    for (i = 0; i < 16; i++)
+        map[i] = (uint8_t)i;
+    t16_palette(map);
+}
+
+/* On the PCjr the gate-array protocol is different: use the BIOS
+ * palette interface rather than writing a Tandy data port. */
+static void jr_blank(int off)
+{
+    uint8_t map[16];
+    int i;
+    for (i = 0; i < 16; i++)
+        map[i] = off ? 0 : (uint8_t)i;
+    t16_palette(map);
+}
+
+static int jr_dump(FILE *f)
+{
+    uint8_t buf[256];
+    unsigned off;
+    for (off = 0; off < 0x8000u; off += sizeof buf) {
+        _fmemcpy(buf, MK_FP(0x1800, off), sizeof buf);
+        if (fwrite(buf, 1, sizeof buf, f) != sizeof buf)
+            return 0;
+    }
+    return fputc(9, f) != EOF;
+}
+
+const Driver drv_pcjr = {
+    "Ink (IBM PCjr)",
+    jr_init, t16_fill, t16_pattern, t16_span, t16_xor_fill,
+    t16_size, t16_save, t16_restore, jr_dump,
+    t16_put_row, t16_move_down, t16_xor_span, t16_peek, jr_blank, t16_palette,
+    t16_text, t16_copy_rows, 1
+};
 
 const Driver drv_tandy16 = {
     "Ink (Tandy 16-colour)",

@@ -2,6 +2,12 @@
 
 All notable changes, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [SemVer](https://semver.org/).
 
+## [0.16.0] - 2026-12-02
+
+### Added
+
+- Native IBM PCjr 320×200 in 16 colors. Checks the DOS reservation and the BIOS-selected page before drawing, and does not expose Tandy-only modes.
+
 ## [0.15.0] - 2026-12-02
 
 ### Added
@@ -283,7 +289,8 @@ The basics, in two looks.
 - `tools/check-changelog.sh`, run by CI on every push and pull request: the version is SemVer, this changelog has a dated section for it, and a change to what's built bumps the version and adds to the changelog.
 - Badges in the README: build, release, latest version, SemVer, changelog, licence.
 
-[0.15.0]: https://github.com/astrobleem/PetiteGUI/compare/40f54e3...main
+[0.16.0]: https://github.com/astrobleem/PetiteGUI/compare/4dbe6e7...main
+[0.15.0]: https://github.com/astrobleem/PetiteGUI/commit/4dbe6e77af168b501027cc1c4aba41e5df06b780
 [0.14.0]: https://github.com/astrobleem/PetiteGUI/commit/40f54e337dbd51b3f8702cd5cc0598205758b18f
 [0.13.0]: https://github.com/astrobleem/PetiteGUI/commit/e09b0310b59ff97329669fe02624a7a1b3fd925e
 [0.12.1]: https://github.com/MaverickUK/PetiteGUI/releases/tag/v0.12.1

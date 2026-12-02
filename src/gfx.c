@@ -17,8 +17,9 @@ static const uint8_t __far *font;
 void gfx_start(const Driver *d)
 {
     tandy_leave_video2();
+    pcjr_leave_video();
     D = d;
-    SCREEN.w = gfx_width = d == &drv_tandy16 ? 320 : SCREEN_MAX_W;
+    SCREEN.w = gfx_width = (d == &drv_tandy16 || d == &drv_pcjr) ? 320 : SCREEN_MAX_W;
     clip = SCREEN;
     font = (const uint8_t __far *)MK_FP(0xF000, 0xFA6E);
     D->init();

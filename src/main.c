@@ -6,6 +6,7 @@
  *   PETITE /TANDY     Native 320x200 in 16 colours on Tandy
  *   PETITE /TANDY640  Native 640x200 in four colours on Tandy; F9 switches live
  *   PETITE /TGA2      Native 640x200 in 16 colours on verified Video II
+ *   PETITE /PCJR      Native 320x200 in 16 colours on a guarded IBM PCjr
  *   PETITE /SCAN      scan for games now, rather than when the list is first opened
  *   PETITE /LIST      print the games list (scanning if there's no index) and quit
  *   PETITE /RUN=name  run the first game whose name contains name, then quit
@@ -277,7 +278,7 @@ static char first_drive(void)
     return A.icon[0].drive ? A.icon[0].drive : 'C';
 }
 
-static int has_tandy, has_video2;
+static int has_tandy, has_video2, has_pcjr;
 
 static void app_init(void)
 {
@@ -413,10 +414,10 @@ static void update_menus(void)
     view_items[0].flags = (uint8_t)(A.sort_by == SORT_NAME ? MI_CHECK : 0);
     view_items[1].flags = (uint8_t)(A.sort_by == SORT_SIZE ? MI_CHECK : 0);
     view_items[2].flags = (uint8_t)(A.sort_by == SORT_DATE ? MI_CHECK : 0);
-    options_items[0].flags = (uint8_t)(A.theme == &theme_paper ? MI_CHECK : 0);
-    options_items[1].label = has_tandy ? "Ink (Tandy)" : "Ink (EGA)";
+    options_items[0].flags = (uint8_t)(has_pcjr ? MI_OFF : A.theme == &theme_paper ? MI_CHECK : 0);
+    options_items[1].label = has_pcjr ? "Ink (PCjr)" : has_tandy ? "Ink (Tandy)" : "Ink (EGA)";
     options_items[TANDY_OPTION].label = SCREEN_W == 320 ? (has_video2 ? "640x200 (16 colors)" : "640x200 (4 colors)") : "320x200 (16 colors)";
-    options_items[1].flags = (uint8_t)(!(A.has_ega || has_tandy) ? MI_OFF : (A.theme == &theme_ink ? MI_CHECK : 0));
+    options_items[1].flags = (uint8_t)(!(A.has_ega || has_tandy || has_pcjr) ? MI_OFF : (A.theme == &theme_ink ? MI_CHECK : 0));
     for (k = 0; k < INK_SCHEMES; k++) /* Ink's colours: no use in Paper */
         options_items[OPTIONS_FIRST_SCHEME + k].flags =
             (uint8_t)(A.theme != &theme_ink ? MI_OFF : (k == S.ink_scheme ? MI_CHECK : 0));
@@ -446,14 +447,17 @@ static void set_video_mode(int m)
     union REGS r;
 
     tandy_leave_video2();
+    pcjr_leave_video();
 
     r.h.ah = 0;
     r.h.al = (unsigned char)m;
     int86(0x10, &r, &r);
 }
 
-static int tandy_mode_ok(const Driver *d)
+static int native_mode_ok(const Driver *d)
 {
+    if (d == &drv_pcjr)
+        return pcjr_video_active();
     if (d == &drv_tandy2)
         return tandy_video2_active();
     if (d == &drv_tandy16 || d == &drv_tandy)
@@ -2312,7 +2316,7 @@ static void return_desktop(void)
         if (A.win[i].open)
             files_load(&A.win[i], A.sort_by);
     gfx_start(gfx_driver());
-    if (!tandy_mode_ok(gfx_driver())) {
+    if (!native_mode_ok(gfx_driver())) {
         set_video_mode(old_video_mode);
         printf("Could not restore the display mode.\n");
         exit(1);
@@ -2754,9 +2758,9 @@ static void switch_theme(const Driver *d, const Theme *t)
         close_menu();
     mouse_hide();
     gfx_start(d);
-    if (!tandy_mode_ok(d)) {
+    if (!native_mode_ok(d)) {
         gfx_start(old);
-        if (video_mode() != mode || !tandy_mode_ok(old)) {
+        if (video_mode() != mode || !native_mode_ok(old)) {
             set_video_mode(old_video_mode);
             printf("Could not restore the display mode.\n");
             exit(1);
@@ -2988,6 +2992,8 @@ static void run(int cmd)
         redraw(&FULL);
         break;
     case CMD_PAPER:
+        if (has_pcjr)
+            break;
         switch_theme(&drv_cga, &theme_paper);
         break;
     case CMD_TANDY_MODE:
@@ -3532,7 +3538,7 @@ static int shot(int scene, const char *path)
         int86(0x33, &r, &r);
         mouse_show();
         dump_screen("C:\\OUT\\PTRSHOWN.BIN");
-        if (has_tandy) {
+        if (has_tandy || has_pcjr) {
             int x, y, buttons;
             r.x.ax = 4;
             r.x.cx = SCREEN_MAX_W - 2;
@@ -3818,6 +3824,8 @@ int main(int argc, char **argv)
             force = 4;
         else if (stricmp(argv[i], "/TGA2") == 0)
             force = 5;
+        else if (stricmp(argv[i], "/PCJR") == 0)
+            force = 6;
         else if (strnicmp(argv[i], "/SHOT=", 6) == 0)
             scene = atoi(argv[i] + 6);
         else if (strnicmp(argv[i], "/DUMP=", 6) == 0)
@@ -3841,7 +3849,7 @@ int main(int argc, char **argv)
         else if (stricmp(argv[i], "/BENCH") == 0)
             bench = 1;
         else {
-            printf("PetiteGUI %s\nUsage: PETITE [/CGA | /EGA | /TANDY | /TANDY640 | /TGA2] [/SCAN] [/LIST] [/RUN=name] [/MEM] [/SET=key:value]\n",
+            printf("PetiteGUI %s\nUsage: PETITE [/CGA | /EGA | /TANDY | /TANDY640 | /TGA2 | /PCJR] [/SCAN] [/LIST] [/RUN=name] [/MEM] [/SET=key:value]\n",
                    PETITE_VERSION);
             return 1;
         }
@@ -3886,7 +3894,7 @@ int main(int argc, char **argv)
         printf("Ink needs an EGA or VGA card.\n");
         return 1;
     }
-    if ((force >= 3 || !force) && !i && tandy_detect() &&
+    if (((force >= 3 && force <= 5) || !force) && !i && tandy_detect() &&
         (old_mode == 2 || old_mode == 3)) {
         has_video2 = tandy_video2_detect() && tandy_reserve(1);
         has_tandy = has_video2 || (force != 5 && tandy_reserve(0));
@@ -3895,16 +3903,23 @@ int main(int argc, char **argv)
         printf("Video II needs a recognized SL/2 and 64 KB of safe video memory.\n");
         return 1;
     }
-    if (force >= 3 && !has_tandy) {
+    if (force >= 3 && force <= 5 && !has_tandy) {
         printf("Tandy mode needs a Tandy 1000 with 32 KB of safe video memory.\n");
         return 1;
+    }
+    if (force == 6 || (!force && !i && pcjr_detect())) {
+        has_pcjr = !i && pcjr_detect() && (old_mode == 2 || old_mode == 3) && pcjr_page_safe();
+        if (!has_pcjr) {
+            printf("PCjr mode needs expanded RAM and a DOS-reserved 32 KB video page.\n");
+            return 1;
+        }
     }
     app_init();
     fit_games_window();
     A.has_ega = i;
     draw_init();
     gfx_has_ega = A.has_ega;
-    if (force == 1 || (!force && !A.has_ega && !has_tandy)) {
+    if (force == 1 || (!force && !A.has_ega && !has_tandy && !has_pcjr)) {
         A.theme = &theme_paper;
         gfx_start(&drv_cga);
     } else {
@@ -3913,11 +3928,11 @@ int main(int argc, char **argv)
             tandy_ink = &drv_tandy;
         else if (has_video2 && (force == 5 || !force))
             tandy_ink = &drv_tandy2;
-        gfx_start(has_tandy ? tandy_ink : &drv_ega);
+        gfx_start(has_pcjr ? &drv_pcjr : has_tandy ? tandy_ink : &drv_ega);
     }
-    if (has_tandy && !tandy_mode_ok(gfx_driver())) {
+    if (!native_mode_ok(gfx_driver())) {
         set_video_mode(old_mode);
-        printf("The BIOS refused the Tandy video mode. Try /CGA.\n");
+        printf("The BIOS did not select the expected native video page.\n");
         return 1;
     }
 

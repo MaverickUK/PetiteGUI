@@ -60,10 +60,13 @@ shots: build/PETITE.EXE
 tandytest: build/PETITE.EXE
 	tools/tandytest.sh
 
+pcjrtest: build/PETITE.EXE
+	tools/pcjrtest.sh
+
 dostest: build/PETITE.EXE
 	tools/dostest.sh
 
 clean:
 	rm -rf build
 
-.PHONY: test shots dostest tandytest clean
+.PHONY: test shots dostest tandytest pcjrtest clean

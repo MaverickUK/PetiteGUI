@@ -108,7 +108,8 @@ int mouse_init(void)
     void __far *fp;
 
     present = 0;
-    soft = gfx_driver() == &drv_tandy || gfx_driver() == &drv_tandy16 || gfx_driver() == &drv_tandy2;
+    soft = gfx_driver() == &drv_tandy || gfx_driver() == &drv_tandy16 || gfx_driver() == &drv_tandy2 ||
+           gfx_driver() == &drv_pcjr;
     drawn = 0;
     if (vec == 0) /* no driver: INT 33h would jump to 0000:0000 on DOS 2 */
         return 0;
